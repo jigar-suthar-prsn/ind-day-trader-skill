@@ -94,6 +94,21 @@ DEFAULT_UNIVERSE = "trader/universe.txt"
 NOTE = "A scan is a list of charts that match a rule, not a list of stocks to buy."
 
 NSE_HOLIDAYS = {
+    "2025-02-26": "Mahashivratri",
+    "2025-03-14": "Holi",
+    "2025-03-31": "Id-Ul-Fitr (Ramadan Eid)",
+    "2025-04-10": "Shri Mahavir Jayanti",
+    "2025-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+    "2025-04-18": "Good Friday",
+    "2025-05-01": "Maharashtra Day",
+    "2025-08-15": "Independence Day",
+    "2025-08-27": "Ganesh Chaturthi",
+    "2025-10-02": "Mahatma Gandhi Jayanti / Dussehra",
+    "2025-10-21": "Diwali Laxmi Pujan",
+    "2025-10-22": "Diwali-Balipratipada",
+    "2025-11-05": "Prakash Gurpurb Sri Guru Nanak Dev",
+    "2025-12-25": "Christmas",
+    "2026-01-15": "Municipal Corporation Election - Maharashtra",
     "2026-01-26": "Republic Day",
     "2026-03-03": "Holi",
     "2026-03-26": "Shri Ram Navami",
@@ -111,7 +126,8 @@ NSE_HOLIDAYS = {
     "2026-12-25": "Christmas",
 }
 NSE_EARLY_CLOSE = {}
-CALENDAR_YEARS = (2026,)
+CALENDAR_YEARS = tuple(range(2025, max(2026, datetime.date.today().year) + 1))
+_NSE_CHECKED_YEARS = {2025, 2026}
 OPEN = datetime.time(9, 15)
 CLOSE = datetime.time(15, 30)
 EARLY = datetime.time(15, 30)
@@ -178,10 +194,45 @@ def parse_hhmm(text, flag="--at"):
     return datetime.time(int(m.group(1)), int(m.group(2)))
 
 
+def _ensure_nse_year(year):
+    """Load cached or live NSE CM holidays for 2025..current year once per year."""
+    if year in _NSE_CHECKED_YEARS or not 2025 <= year <= datetime.date.today().year:
+        return
+    _NSE_CHECKED_YEARS.add(year)
+    cache = os.path.join("trader", "state", "nse_holidays.json")
+    if os.path.exists(cache):
+        try:
+            with open(cache, encoding="utf-8") as fh:
+                NSE_HOLIDAYS.update(json.load(fh))
+            if any(k.startswith("%d-" % year) for k in NSE_HOLIDAYS):
+                return
+        except (OSError, ValueError):
+            pass
+    try:
+        import http.cookiejar
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        op.addheaders = [("User-Agent", UA), ("Accept", "application/json")]
+        op.open("https://www.nseindia.com", timeout=5).read(100)
+        raw = json.loads(op.open("https://www.nseindia.com/api/holiday-master?type=trading", timeout=5).read().decode("utf-8"))
+        fetched = {}
+        for row in raw.get("CM") or []:
+            dt = datetime.datetime.strptime(row["tradingDate"], "%d-%b-%Y").date()
+            if dt.weekday() < 5 and dt.year >= 2025:
+                fetched[dt.isoformat()] = row["description"].rstrip("*")
+        if fetched:
+            NSE_HOLIDAYS.update(fetched)
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            with open(cache, "w", encoding="utf-8") as fh:
+                json.dump(fetched, fh, indent=2)
+    except Exception:
+        pass
+
+
 def trading_day(d):
     """(is_trading_day, reason). Weekends and the NSE holiday list."""
     if d.weekday() >= 5:
         return False, "weekend"
+    _ensure_nse_year(d.year)
     name = NSE_HOLIDAYS.get(d.isoformat())
     if name:
         return False, "NSE holiday: " + name

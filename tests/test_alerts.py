@@ -18,8 +18,11 @@ PLAN = os.path.join(FIX, "trader-budget", "plan-tsla.json")
 DT = datetime.datetime
 UA = "Mozilla/5.0 (compatible; day-trader-skill/2.0; +https://github.com/Jakeschincariol/day-trader-skill)"
 
-# NSE equity segment trading holidays for 2026 (nseindia.com)
-NSE_2026 = ["2026-01-26", "2026-03-03", "2026-03-26", "2026-03-31", "2026-04-03",
+# NSE equity segment trading holidays for 2025 and 2026 (nseindia.com)
+NSE_2025 = ["2025-02-26", "2025-03-14", "2025-03-31", "2025-04-10", "2025-04-14",
+            "2025-04-18", "2025-05-01", "2025-08-15", "2025-08-27", "2025-10-02",
+            "2025-10-21", "2025-10-22", "2025-11-05", "2025-12-25"]
+NSE_2026 = ["2026-01-15", "2026-01-26", "2026-03-03", "2026-03-26", "2026-03-31", "2026-04-03",
             "2026-04-14", "2026-05-01", "2026-05-28", "2026-06-26", "2026-09-14",
             "2026-10-02", "2026-10-20", "2026-11-10", "2026-11-24", "2026-12-25"]
 
@@ -42,7 +45,8 @@ def plan_rules():
 
 class Calendar(unittest.TestCase):
     def test_holidays_match_the_published_list(self):
-        self.assertEqual(sorted(alerts.NSE_HOLIDAYS), NSE_2026)
+        self.assertEqual(sorted(alerts.NSE_HOLIDAYS), NSE_2025 + NSE_2026)
+        self.assertEqual(alerts.CALENDAR_YEARS, tuple(range(2025, max(2026, datetime.date.today().year) + 1)))
         self.assertEqual(alerts.NSE_EARLY_CLOSE, {})
         for d in alerts.NSE_HOLIDAYS:
             self.assertLess(datetime.date.fromisoformat(d).weekday(), 5, d)
