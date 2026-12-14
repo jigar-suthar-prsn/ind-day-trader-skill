@@ -79,6 +79,7 @@ def collect_state():
         "alerts": _read_json("alerts.json"),
         "risk": _read_json(os.path.join("state", "risk.json")),
         "broker": _read_json(os.path.join("state", "broker.json")),
+        "paper_pnl": _read_json(os.path.join("state", "paper_pnl.json")),
         "alerts_state": _read_json(os.path.join("state", "alerts.json")),
         "news": _read_json(os.path.join("state", "news.json")),
     }
@@ -157,7 +158,8 @@ def clear_mock_data():
     """Remove generated mock artifacts while preserving trader/config.json and trader/portfolio.json."""
     for rel in ("watchlist.json", "entry.json", "plan.json", "timemachine.json", "orders.json", "alerts.json",
                 os.path.join("state", "risk.json"), os.path.join("state", "broker.json"),
-                os.path.join("state", "alerts.json"), os.path.join("state", "news.json")):
+                os.path.join("state", "paper_pnl.json"), os.path.join("state", "alerts.json"),
+                os.path.join("state", "news.json")):
         p = os.path.join(TRADER_DIR, rel)
         if os.path.exists(p):
             os.remove(p)
@@ -172,6 +174,8 @@ def run_skill_action(action):
         "orb": [sys.executable, os.path.join(ROOT, "trader-scanner", "scan.py"),
                 "orb", "--universe", os.path.join(ROOT, "trader-scanner", "nifty50.txt")],
         "alerts": [sys.executable, os.path.join(ROOT, "trader-alerts", "alerts.py"), "check"],
+        "enter": [sys.executable, os.path.join(DASH_DIR, "paper.py"), "enter"],
+        "monitor": [sys.executable, os.path.join(DASH_DIR, "paper.py"), "monitor"],
     }
     if action not in cmds:
         return 400, {"error": "unknown action: %s" % action}
