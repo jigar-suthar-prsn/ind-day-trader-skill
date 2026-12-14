@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Price alerts and the NYSE clock for trader-alerts. Standard library only.
+"""Price alerts and the NSE clock for trader-alerts. Standard library only.
 
-    python3 alerts.py clock                          # is the NYSE open? next open / close
+    python3 alerts.py clock                          # is the NSE open? next open / close
     python3 alerts.py quote TSLA --write             # quotes -> trader/prices.json
     python3 alerts.py quote --holdings --write       # every ticker in your portfolio and plan
     python3 alerts.py add --from-plan                # stop, target and flat-by-close from trader/plan.json
     python3 alerts.py add --symbol TSLA --stop 358.32
     python3 alerts.py add --symbol TSLA --target 370.04
-    python3 alerts.py add --at 15:55 --label "flat by close" --before-close
+    python3 alerts.py add --at 15:15 --label "flat by close" --before-close
     python3 alerts.py add --symbol KO --pct 3
     python3 alerts.py add --opening-bell
     python3 alerts.py check                          # rings what hit, once; exit 1 if nothing rang
-    python3 alerts.py check --now "2026-10-19 15:55" --offline tests/fixtures/trader-alerts
+    python3 alerts.py check --now "2026-10-19 15:15" --offline tests/fixtures/trader-alerts
     python3 alerts.py list
     python3 alerts.py reset tsla-plan-stop
 
@@ -20,13 +20,11 @@ Rule types:
   below / stop    the price is at or below "price"
   pct_move        the price moved "pct" percent or more from the previous close
                   (or from "ref" if you give one); "direction": "up" or "down"
-  opening_bell    the NYSE opened today (rings once per trading day)
-  time            the New York clock passed "at" (HH:MM) on a trading day
-                  (rings once per trading day); "before_close": true moves it
-                  3 hours earlier on a 1:00 p.m. early close, so a 15:55
-                  "flat by close" rings at 12:55 on those days
+  opening_bell    the NSE opened today (rings once per trading day)
+  time            the IST clock passed "at" (HH:MM) on a trading day
+                  (rings once per trading day)
 
-A rule with "date" is only watched on that New York date (rules from a plan
+A rule with "date" is only watched on that IST date (rules from a plan
 are for the plan's day only). An above / below alert rings ONCE and then stays
 quiet until you reset it, unless the rule has "rearm": true (it re-arms when
 the price crosses back). A pct_move alert rings at most once per day.
@@ -39,9 +37,9 @@ Quotes (free, delayed, unofficial; for alerts only, never for timing an order):
           CSV; it answered 404 on 2026-10-13, kept for when it is back)
   --offline DIR reads DIR/<source>-<TICKER>.json|csv (or .json.gz) instead.
 
-NYSE calendar: the 2026 and 2027 holidays and 1:00 p.m. early closes as
-published at https://www.nyse.com/markets/hours-calendars (read 2026-10-13).
-Outside those years the clock says the holiday list is unknown.
+NSE calendar: 2025 through current year (nseindia.com, cached in
+trader/state/nse_holidays.json). Outside those years the clock says the
+holiday list is unknown.
 """
 
 import argparse
@@ -437,12 +435,12 @@ def validate(rule):
 
 
 def active(rule, today):
-    """A rule with a "date" is watched on that New York date only."""
+    """A rule with a "date" is watched on that IST date only."""
     return not rule.get("date") or str(rule["date"]) == today
 
 
 def _rang_today(stamp, today):
-    """Did a rule that rang at this UTC stamp ring on this New York date?"""
+    """Did a rule that rang at this UTC stamp ring on this IST date?"""
     if not stamp:
         return False
     try:
