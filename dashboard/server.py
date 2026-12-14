@@ -175,7 +175,10 @@ def run_skill_action(action):
     }
     if action not in cmds:
         return 400, {"error": "unknown action: %s" % action}
-    proc = subprocess.run(cmds[action], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    env = dict(os.environ)
+    if "SSL_CERT_FILE" not in env and os.path.exists("/etc/ssl/cert.pem"):
+        env["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+    proc = subprocess.run(cmds[action], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
     return 200, {"action": action, "returncode": proc.returncode,
                  "stdout": proc.stdout, "stderr": proc.stderr, "state": collect_state()}
 

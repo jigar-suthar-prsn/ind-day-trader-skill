@@ -196,10 +196,27 @@ public filings the minute they post.
 **Taxes.** Day-trading gains are short-term gains, and frequent trading makes
 wash sales likely. Nothing here is tax advice.
 
+## Dashboard UI & 30-Day Mock Desk (NSE / IST)
+
+A local web UI and mobile-ready JSON API for viewing mock runs stored in `trader/` (gitignored):
+
+```bash
+python3 dashboard/server.py
+```
+
+Open `http://127.0.0.1:8765` to view:
+- Live NSE clock (IST, 09:15–15:30, NSE holidays 2025–current year) and 30-day paper-trial countdown
+- ₹1,00,000 budget, ₹1,000 max loss per trade, and daily risk usage
+- Nifty 50 scanner watchlist (`trader-scanner/nifty50.txt`), active entry/exit plan (`15:15` flat-by), Time Machine odds, proposed orders, risk verdicts, and alerts
+- Trigger **Run Daily Scan**, **Run ORB Scan**, or **Load Mock Preview** from the UI
+
+REST endpoints (`GET /api/state`, `POST /api/run/daily`, `POST /api/run/orb`, `POST /api/run/alerts`) are CORS-enabled so a future mobile app can use the same backend.
+
 ## Files
 
 ```
-trader-scanner/     SKILL.md, scan.py
+dashboard/          server.py, index.html (local web UI + JSON API)
+trader-scanner/     SKILL.md, scan.py, nifty50.txt
 trader-news/        SKILL.md, news.py
 trader-entry/       SKILL.md, entry.py
 trader-exit/        SKILL.md, exit.py
