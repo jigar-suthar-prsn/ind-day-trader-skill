@@ -17,17 +17,30 @@ entry = load("trader-entry", "entry")
 
 TSLA = os.path.join(FIX, "trader-entry", "TSLA-2026-10-19-5m.json")
 
-# trader/plan.json for the reel, exactly as the contract writes it
+def shifted_tsla(tmp_dir, delta_sec=-35100):
+    with open(TSLA) as fh:
+        doc = json.load(fh)
+    res = doc["chart"]["result"][0]
+    res["timestamp"] = [t + delta_sec for t in res["timestamp"]]
+    if "regularMarketTime" in res.get("meta", {}):
+        res["meta"]["regularMarketTime"] += delta_sec
+    p = os.path.join(tmp_dir, "TSLA.json")
+    with open(p, "w") as fh:
+        json.dump(doc, fh)
+    return p
+
+
+# trader/plan.json for the reel, shifted to IST (9:15 open, 15:15 flat_by)
 REEL_PLAN = {"created_by": "trader-exit", "symbol": "TSLA", "side": "buy", "date": "2026-10-19", "setup": "orb",
-             "entry": 364.18, "entry_time": "10:15 AM", "entry_bar": 8, "interval": "5m",
+             "entry": 364.18, "entry_time": "10:00 AM", "entry_bar": 8, "interval": "5m",
              "opening_range": {"high": 362.18, "low": 354.47, "minutes": 15},
              "stop": 358.32, "stop_rule": "or_mid", "stop_label": "opening-range midpoint",
              "target": 370.04, "target_r": 1.0, "target_label": "1R (one times the risk)",
-             "risk_per_share": 5.86, "reward_risk": 1.0, "flat_by": "15:55"}
+             "risk_per_share": 5.86, "reward_risk": 1.0, "flat_by": "15:15"}
 REEL_ENTRY = {"created_by": "trader-entry", "symbol": "TSLA", "setup": "orb", "side": "buy", "date": "2026-10-19",
-              "status": "triggered", "time": "10:15 AM", "bar_start": "10:10", "bar_index": 8, "price": 364.18,
+              "status": "triggered", "time": "10:00 AM", "bar_start": "09:55", "bar_index": 8, "price": 364.18,
               "level": 362.18, "interval": "5m", "opening_range": {"high": 362.18, "low": 354.47, "minutes": 15},
-              "source": "yahoo", "checked_at": "2026-10-19T14:15:00Z"}
+              "source": "yahoo", "checked_at": "2026-10-19T04:30:00Z"}
 
 
 def run(mod, argv):
@@ -110,10 +123,11 @@ class Math(unittest.TestCase):
             c(364.18, "or-mid", oh=354.47, ol=362.18)
 
     def test_atr_on_the_session_bars(self):
-        ch = exitp.load_chart("TSLA", "5m", None, TSLA)
+        with tempfile.TemporaryDirectory() as d:
+            ch = exitp.load_chart("TSLA", "5m", None, shifted_tsla(d))
         day = exitp.datetime.date(2026, 10, 19)
         bars = exitp.session_bars(ch, day, "5m", upto_slot=8)
-        self.assertEqual(len(bars), 9)                              # 9:30 ... the 10:10 entry bar
+        self.assertEqual(len(bars), 9)                              # 9:15 ... the 09:55 entry bar
         # by hand: the true range of each bar, the first one without the overnight gap
         trs, prev = [], None
         for b in bars:
@@ -156,7 +170,8 @@ class Cli(unittest.TestCase):
             return json.load(fh)
 
     def test_entry_to_plan_end_to_end(self):
-        code, _, _ = run(entry, ["check", "TSLA", "--offline", TSLA, "--now", "2026-10-19 10:15", "--write"])
+        tsla = shifted_tsla(".")
+        code, _, _ = run(entry, ["check", "TSLA", "--offline", tsla, "--now", "2026-10-19 10:00", "--write"])
         self.assertEqual(code, 0)
         code, text, err = self.plan("--stop", "or-mid", "--target", "1R", "--write")
         self.assertEqual(code, 0, err)
@@ -167,7 +182,7 @@ class Cli(unittest.TestCase):
         self.assertIn("Target        $370.04  1R (one times the risk)", text)
         self.assertIn("Risk a share  $5.86 (1.61% of the entry)", text)
         self.assertIn("Reward:risk   1.0", text)
-        self.assertIn("Flat by       15:55", text)
+        self.assertIn("Flat by       15:15", text)
         self.assertIn("not a guarantee", text)
         self.assertIn("/trader-timemachine", text)
         self.assertNotIn("pro" + "fit", text.lower())   # never on screen
@@ -183,7 +198,7 @@ class Cli(unittest.TestCase):
 
     def test_manual_flags_and_json(self):
         code, text, _ = self.plan("--symbol", "tsla", "--entry", "364.18", "--or-high", "362.18", "--or-low", "354.47",
-                                  "--time", "10:15", "--entry-bar", "8", "--date", "2026-10-19", "--target", "1R",
+                                  "--time", "10:00", "--entry-bar", "8", "--date", "2026-10-19", "--target", "1R",
                                   "--json")
         self.assertEqual(code, 0)
         p = json.loads(text)
@@ -192,14 +207,15 @@ class Cli(unittest.TestCase):
         self.assertEqual(p["warnings"], [])
 
     def test_atr_stop_reads_bars(self):
+        tsla = shifted_tsla(".")
         self.write(os.path.join("trader", "entry.json"), REEL_ENTRY)
-        code, text, err = self.plan("--stop", "atr:1.5", "--offline", TSLA, "--json")
+        code, text, err = self.plan("--stop", "atr:1.5", "--offline", tsla, "--json")
         self.assertEqual(code, 0, err)
         p = json.loads(text)
         self.assertEqual((p["stop"], p["risk_per_share"], p["target"]), (359.35, 4.83, 373.84))
         self.assertEqual((p["stop_rule"], p["atr_bars"]), ("atr", 9))
         self.assertAlmostEqual(p["atr"], 3.2182, places=4)
-        code, _, err = self.plan("--stop", "atr:1.5", "--offline", TSLA, "--entry-bar", "1")
+        code, _, err = self.plan("--stop", "atr:1.5", "--offline", tsla, "--entry-bar", "1")
         self.assertEqual(code, 1)
         self.assertIn("at least 3 closed", err)
 
@@ -237,29 +253,19 @@ class Cli(unittest.TestCase):
         self.assertIn("both --or-high and --or-low", err)
         self.assertNotIn("Traceback", err)
 
-    def test_flat_by_config_half_day_and_late_entries(self):
+    def test_flat_by_config_and_late_entries(self):
         self.write(os.path.join("trader", "entry.json"), REEL_ENTRY)
-        self.write(os.path.join("trader", "config.json"), {"flat_by": "15:45", "min_reward_risk": 1.5})
+        self.write(os.path.join("trader", "config.json"), {"flat_by": "15:10", "min_reward_risk": 1.5})
         code, text, _ = self.plan("--target", "1R", "--json")
         p = json.loads(text)
-        self.assertEqual(p["flat_by"], "15:45")
+        self.assertEqual(p["flat_by"], "15:10")
         self.assertIn("under your min_reward_risk 1.5", p["warnings"][0])
         os.remove(os.path.join("trader", "config.json"))
 
-        half = dict(REEL_ENTRY, date="2026-11-27")
-        self.write(os.path.join("trader", "entry.json"), half)
-        code, text, _ = run(exitp, ["plan", "--now", "2026-11-27 10:16"])
-        self.assertEqual(code, 0)
-        self.assertIn("Flat by       12:55 ET", text)
-        self.assertIn("early close", text)
-        code, _, err = run(exitp, ["plan", "--now", "2026-11-27 10:16", "--flat-by", "14:00"])
-        self.assertEqual(code, 1)
-        self.assertIn("after the 1:00 PM close", err)
-
         self.write(os.path.join("trader", "entry.json"), REEL_ENTRY)
-        code, _, err = self.plan("--flat-by", "16:30")
-        self.assertIn("after the 4:00 PM close", err)
-        self.write(os.path.join("trader", "entry.json"), dict(REEL_ENTRY, time="3:58 PM"))
+        code, _, err = self.plan("--flat-by", "15:30")
+        self.assertIn("after the 3:30 PM close", err)
+        self.write(os.path.join("trader", "entry.json"), dict(REEL_ENTRY, time="3:20 PM"))
         code, _, err = self.plan()
         self.assertEqual(code, 1)
         self.assertIn("no time left to hold it", err)

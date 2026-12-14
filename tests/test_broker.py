@@ -175,7 +175,7 @@ class Flow(unittest.TestCase):
         self.assertEqual([r["status"] for r in st["orders"]], ["approved", "placed", "filled"])
         appr, plc = st["orders"][0], st["orders"][1]
         self.assertEqual((appr["reply"], appr["kind"], appr["max_loss"], appr["date"]), ("yes", "entry", 46.88, TODAY))
-        self.assertEqual(appr["at"], "2026-10-19T10:15:00-04:00")
+        self.assertEqual(appr["at"], "2026-10-19T10:15:00+05:30")
         self.assertEqual((plc["broker_order_id"], plc["max_loss"], plc["kind"]), ("abc123", 46.88, "entry"))
         with open(self.pf) as fh:
             pf = json.load(fh)
@@ -202,7 +202,7 @@ class Flow(unittest.TestCase):
         code, text, _ = run(["flatten", "--symbol", "TSLA", "--orders", self.orders, "--portfolio", self.pf,
                              "--plan", PLAN_PATH, "--config", self.cfg, "--now", late])
         self.assertEqual(code, 0)
-        self.assertIn("SELL 8 shares of TSLA, market order, good for today (flat by 15:55 New York)", text)
+        self.assertIn("SELL 8 shares of TSLA, market order, good for today (flat by 15:55 IST)", text)
         self.assertIn("replaced 1 earlier proposal", text)
         self.assertIn("cancel_order_by_id", text)
         with open(self.orders) as fh:
@@ -252,10 +252,10 @@ class Flow(unittest.TestCase):
         self.assertIn("not today", text)
 
     def test_blocked_orders_are_never_ready(self):
-        self.assertEqual(self.run_risk(now="2026-10-19 09:40"), 1)
-        code, text, _ = run(self.args("show", "--index", "1", now="2026-10-19 09:40"))
-        self.assertIn("BLOCKED by trader-risk: window: no new entries before 09:45", text)
-        code, _, _ = run(self.args("approve", "--index", "1", "--reply", "yes", now="2026-10-19 09:40"))
+        self.assertEqual(self.run_risk(now="2026-10-19 09:25"), 1)
+        code, text, _ = run(self.args("show", "--index", "1", now="2026-10-19 09:25"))
+        self.assertIn("BLOCKED by trader-risk: window: no new entries before 09:30", text)
+        code, _, _ = run(self.args("approve", "--index", "1", "--reply", "yes", now="2026-10-19 09:25"))
         self.assertEqual(code, 1)
 
     def test_result_needs_an_approval_and_decline_is_logged(self):
