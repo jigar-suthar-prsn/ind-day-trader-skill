@@ -203,6 +203,19 @@ class Check(unittest.TestCase):
         self.assertNotIn("old", state["seen"])
         self.assertEqual(state["last_check"], now.isoformat())
 
+    def test_nse_announcements_parse_ist_to_utc(self):
+        raw = json.dumps([{
+            "seq_id": "123", "desc": "Press Release",
+            "attchmntText": "Reliance signed a deal.",
+            "an_dt": "11-Dec-2026 12:09:25",
+            "attchmntFile": "https://nsearchives.nseindia.in/test.pdf",
+        }]).encode("utf-8")
+        items = news.parse_nse_announcements(raw, "RELIANCE.NS")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["source"], "NSE Filing")
+        self.assertTrue(items[0]["important"])
+        self.assertEqual(news.to_eastern(items[0]["time"]).strftime("%Y-%m-%d %H:%M"), "2026-12-11 12:09")
+
 
 if __name__ == "__main__":
     unittest.main()

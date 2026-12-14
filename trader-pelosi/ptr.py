@@ -408,6 +408,83 @@ def render_index(rows):
 
 # ---------------------------------------------------------------- CLI
 
+NSE_HOME = "https://www.nseindia.com"
+NSE_DEALS_URL = "https://www.nseindia.com/api/snapshot-capital-market-largedeal"
+CHROME_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+             "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+
+def fetch_nse_deals(offline=None):
+    """Fetch NSE Bulk & Block Deals JSON (or read an offline JSON file)."""
+    if offline:
+        if not os.path.isfile(offline):
+            raise PtrError("offline: no file %s" % offline)
+        with open(offline, encoding="utf-8") as fh:
+            return json.load(fh)
+    import http.cookiejar, ssl
+    handlers = [urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())]
+    if os.path.exists("/etc/ssl/cert.pem") and "SSL_CERT_FILE" not in os.environ:
+        handlers.append(urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile="/etc/ssl/cert.pem")))
+    op = urllib.request.build_opener(*handlers)
+    op.addheaders = [("User-Agent", CHROME_UA), ("Accept", "application/json")]
+    try:
+        op.open(NSE_HOME, timeout=15).read(100)
+        raw = op.open(NSE_DEALS_URL, timeout=20).read().decode("utf-8", "replace")
+        return json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403 and shutil.which("curl"):
+            import tempfile
+            with tempfile.NamedTemporaryFile(delete=True) as cj:
+                subprocess.run(["curl", "-sL", "-c", cj.name, "-b", cj.name, "-A", CHROME_UA, NSE_HOME],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                out = subprocess.check_output(
+                    ["curl", "-sL", "-b", cj.name, "-A", CHROME_UA, "-H", "Accept: application/json", NSE_DEALS_URL],
+                    timeout=20).decode("utf-8", "replace")
+                return json.loads(out)
+        raise PtrError("could not fetch NSE bulk/block deals: %s" % exc)
+    except Exception as exc:
+        raise PtrError("could not fetch NSE bulk/block deals: %s" % exc)
+
+
+def parse_nse_deals(doc, tickers=()):
+    """NSE snapshot-capital-market-largedeal JSON -> normalized bulk/block deals."""
+    want = {t.upper()[:-3] if t.upper().endswith(".NS") else t.upper() for t in (tickers or [])}
+    deals = []
+    for kind, key in (("BLOCK", "BLOCK_DEALS_DATA"), ("BULK", "BULK_DEALS_DATA")):
+        for r in (doc or {}).get(key) or []:
+            sym = str(r.get("symbol") or "").strip().upper()
+            if not sym or (want and sym not in want):
+                continue
+            try:
+                qty = int(float(str(r.get("qty") or "0").replace(",", "")))
+                watp = float(str(r.get("watp") or "0").replace(",", ""))
+            except ValueError:
+                qty, watp = 0, 0.0
+            deals.append({
+                "deal_type": kind,
+                "symbol": sym + ".NS",
+                "name": r.get("name") or "",
+                "side": str(r.get("buySell") or "").upper(),
+                "client": " ".join(str(r.get("clientName") or "").split()),
+                "qty": qty,
+                "price": watp,
+                "value_cr": round(qty * watp / 1e7, 2),
+                "date": r.get("date") or doc.get("as_on_date") or "",
+            })
+    return {"as_on_date": (doc or {}).get("as_on_date"), "deals": deals}
+
+
+def render_nse_deals(res, watch=()):
+    deals = res.get("deals") or []
+    out = ["NSE Bulk & Block Deals (as of %s): %d deal(s)." % (res.get("as_on_date") or "?", len(deals))]
+    for d in deals:
+        flag = "  <- on your list" if d["symbol"] in watch else ""
+        out.append("  %-5s %-14s %-4s %10s @ ₹%-9s (₹%6.2f Cr)  %s%s" % (
+            d["deal_type"], d["symbol"], d["side"], "{:,}".format(d["qty"]),
+            "{:,.2f}".format(d["price"]), d["value_cr"], d["client"], flag))
+    return "\n".join(out) + "\n"
+
+
 def _parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd")
@@ -452,6 +529,13 @@ def _parser():
     p.add_argument("--tickers", nargs="*")
     p.add_argument("--portfolio", default="trader/portfolio.json")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("nse", help="NSE India Bulk & Block Deals (institutional / large trades)")
+    p.add_argument("--tickers", nargs="*", help="filter by symbols (e.g. RELIANCE.NS TCS.NS)")
+    p.add_argument("--portfolio", default="trader/portfolio.json")
+    p.add_argument("--offline", help="local NSE largedeal JSON file")
+    p.add_argument("--limit", type=int, default=40)
+    p.add_argument("--json", action="store_true")
+
     return ap
 
 
@@ -486,6 +570,17 @@ def main(argv=None):
 
 
 def _run(args):
+    if args.cmd == "nse":
+        watch = watchlist(args)
+        doc = fetch_nse_deals(args.offline)
+        res = parse_nse_deals(doc, tickers=args.tickers or [])
+        res["deals"] = res["deals"][:args.limit]
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            sys.stdout.write(render_nse_deals(res, watch))
+        return 0 if res["deals"] else 1
+
     if args.cmd == "parse":
         with open(args.text_file, encoding="utf-8", errors="replace") as fh:
             report = parse_ptr_text(fh.read(), filed=args.filed)

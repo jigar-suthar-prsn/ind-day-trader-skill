@@ -156,12 +156,32 @@ def sec_user_agent(cli=None, config="trader/config.json"):
 
 # ---------------------------------------------------------------- fetching
 
+NSE_HOME = "https://www.nseindia.com"
+NSE_ANNOUNCE = "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol=%s"
+CHROME_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+             "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+
+def _ssl_context():
+    import ssl
+    if os.path.exists("/etc/ssl/cert.pem") and "SSL_CERT_FILE" not in os.environ:
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return None
+
+
 class Fetcher(object):
     def __init__(self, sec_ua=None, offline=None, pause=0.15):
         self.sec_ua = sec_ua
         self.offline = offline
         self.pause = pause
         self._last = 0.0
+        self._nse_opener = None
+
+    def _throttle(self):
+        gap = time.time() - self._last
+        if gap < self.pause:
+            time.sleep(self.pause - gap)
+        self._last = time.time()
 
     def get(self, url, name, sec=False):
         if self.offline:
@@ -172,18 +192,44 @@ class Fetcher(object):
                 return fh.read()
         if sec and not self.sec_ua:
             raise NewsError("no SEC User-Agent set")
-        gap = time.time() - self._last
-        if gap < self.pause:
-            time.sleep(self.pause - gap)
-        self._last = time.time()
+        self._throttle()
         headers = {"User-Agent": self.sec_ua if sec else BROWSER_UA, "Accept-Encoding": "gzip"}
         req = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as resp:
                 data = resp.read()
                 if resp.headers.get("Content-Encoding") == "gzip":
                     data = gzip.decompress(data)
                 return data
+        except urllib.error.HTTPError as exc:
+            raise NewsError("HTTP %s for %s" % (exc.code, url))
+        except urllib.error.URLError as exc:
+            raise NewsError("could not reach %s: %s" % (url, exc.reason))
+
+    def get_nse(self, url, name):
+        if self.offline:
+            path = os.path.join(self.offline, name)
+            if not os.path.isfile(path):
+                raise NewsError("offline: no file %s" % path)
+            with open(path, "rb") as fh:
+                return fh.read()
+        import http.cookiejar
+        self._throttle()
+        if self._nse_opener is None:
+            handlers = [urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())]
+            ctx = _ssl_context()
+            if ctx is not None:
+                handlers.append(urllib.request.HTTPSHandler(context=ctx))
+            op = urllib.request.build_opener(*handlers)
+            op.addheaders = [("User-Agent", CHROME_UA), ("Accept", "application/json")]
+            try:
+                op.open(NSE_HOME, timeout=15).read(100)
+            except Exception:
+                pass
+            self._nse_opener = op
+        try:
+            with self._nse_opener.open(url, timeout=20) as resp:
+                return resp.read()
         except urllib.error.HTTPError as exc:
             raise NewsError("HTTP %s for %s" % (exc.code, url))
         except urllib.error.URLError as exc:
@@ -378,6 +424,37 @@ def fingerprint(it):
 
 # ---------------------------------------------------------------- the check
 
+def parse_nse_announcements(data, ticker):
+    """NSE corporate-announcements JSON -> list of filing items (IST converted to UTC)."""
+    try:
+        rows = json.loads(data.decode("utf-8", "replace"))
+    except ValueError as exc:
+        raise NewsError("bad NSE JSON for %s: %s" % (ticker, exc))
+    if not isinstance(rows, list):
+        return []
+    out = []
+    for r in rows[:25]:
+        when = None
+        raw_dt = (r.get("an_dt") or "").strip()
+        for fmt in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M"):
+            try:
+                ist_dt = _dt.datetime.strptime(raw_dt, fmt)
+                when = (ist_dt - IST_OFFSET).replace(tzinfo=_dt.timezone.utc)
+                break
+            except ValueError:
+                continue
+        desc = (r.get("desc") or "Announcement").strip()
+        text = " ".join((r.get("attchmntText") or "").split())
+        title = ("%s: %s" % (desc, text[:160])) if text else desc
+        link = (r.get("attchmntFile") or "").strip()
+        aid = r.get("seq_id") or ("%s|%s|%s" % (ticker, raw_dt, desc))
+        out.append({
+            "id": str(aid), "source": "NSE Filing", "kind": "filing", "ticker": ticker,
+            "title": title, "summary": text, "link": link, "time": when, "important": True,
+        })
+    return out
+
+
 def collect(fetcher, watch, state, sec=True, forms=("8-K",), count=10, errors=None):
     errors = [] if errors is None else errors
     items = []
@@ -386,13 +463,21 @@ def collect(fetcher, watch, state, sec=True, forms=("8-K",), count=10, errors=No
             items += parse_rss(fetcher.get(YAHOO % yahoo_symbol(t), "yahoo-%s.xml" % t), t)
         except NewsError as exc:
             errors.append("headlines for %s: %s" % (t, exc))
-    if sec:
+    for t in sorted(watch):
+        if t.endswith(".NS"):
+            try:
+                raw = fetcher.get_nse(NSE_ANNOUNCE % urllib.parse.quote(t[:-3]), "nse-%s.json" % t)
+                items += parse_nse_announcements(raw, t)
+            except NewsError as exc:
+                errors.append("NSE filings for %s: %s" % (t, exc))
+    us_tickers = [t for t in sorted(watch) if not t.endswith(".NS")]
+    if sec and us_tickers:
         try:
             ciks = cik_map(fetcher, state)
         except NewsError as exc:
             errors.append("SEC ticker list: %s" % exc)
             ciks = {}
-        for t in sorted(watch):
+        for t in us_tickers:
             cik = ciks.get(t)
             if not cik:
                 if ciks:
@@ -514,7 +599,7 @@ def main(argv=None):
     errors = []
     ua = sec_user_agent(args.user_agent, args.config)
     sec = not args.no_sec
-    if sec and not ua and not args.offline:
+    if sec and any(not t.endswith(".NS") for t in watch) and not ua and not args.offline:
         errors.append("SEC filings skipped: set sec_user_agent in trader/config.json or "
                       "SEC_USER_AGENT (\"Your Name you@example.com\") to include them")
         sec = False

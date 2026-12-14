@@ -139,7 +139,7 @@ class Cli(unittest.TestCase):
     def test_unknown_ticker_and_no_user_agent(self):
         code, _, err = run(["ZZZZ", "--offline", DIR])
         self.assertEqual(code, 2)
-        self.assertIn("no SEC CIK for ZZZZ", err)
+        self.assertIn("offline: no file", err)
         old = os.environ.pop("SEC_USER_AGENT", None)
         try:
             code, _, err = run(["AAPL", "--config", "/nonexistent.json"])
@@ -157,6 +157,25 @@ class Cli(unittest.TestCase):
         self.assertEqual(len(data[0]["result"]["rows"]), 4)
         self.assertEqual(data[0]["result"]["concepts"]["revenue"],
                          ["RevenueFromContractWithCustomerExcludingAssessedTax"])
+
+    def test_yahoo_inr_fundamentals(self):
+        doc = {"timeseries": {"result": [
+            {"meta": {"type": ["quarterlyTotalRevenue"]}, "quarterlyTotalRevenue": [
+                {"asOfDate": "2025-09-30", "periodType": "3M", "currencyCode": "INR", "reportedValue": {"raw": 2000e6}},
+                {"asOfDate": "2026-09-30", "periodType": "3M", "currencyCode": "INR", "reportedValue": {"raw": 2500e6}},
+            ]},
+            {"meta": {"type": ["quarterlyNetIncome"]}, "quarterlyNetIncome": [
+                {"asOfDate": "2025-09-30", "periodType": "3M", "currencyCode": "INR", "reportedValue": {"raw": 200e6}},
+                {"asOfDate": "2026-09-30", "periodType": "3M", "currencyCode": "INR", "reportedValue": {"raw": 250e6}},
+            ]},
+        ]}}
+        res = facts.analyse_yahoo(doc, "RELIANCE.NS")
+        self.assertEqual(res["currency"], "INR")
+        self.assertEqual(res["rows"][0]["revenue_yoy"], 25.0)
+        self.assertEqual(res["rows"][0]["net_margin"], 10.0)
+        text = facts.render("RELIANCE.NS", res, None)
+        self.assertIn("INR millions", text)
+        self.assertIn("₹2.50B", text)
 
 
 if __name__ == "__main__":

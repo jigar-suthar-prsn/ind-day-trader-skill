@@ -89,33 +89,46 @@ def user_agent(cli=None, config="trader/config.json"):
     return ua
 
 
+YAHOO_TS_URL = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/%s"
+                "?type=quarterlyTotalRevenue,quarterlyGrossProfit,quarterlyOperatingIncome,"
+                "quarterlyNetIncome,quarterlyDilutedEPS&period1=1640995200&period2=%d")
+BROWSER_UA = "Mozilla/5.0 (compatible; day-trader-skill/2.0; +https://github.com/Jakeschincariol/day-trader-skill)"
+
+
+def _ssl_context():
+    import ssl
+    if os.path.exists("/etc/ssl/cert.pem") and "SSL_CERT_FILE" not in os.environ:
+        return ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+    return None
+
+
 class Fetcher(object):
     def __init__(self, ua=None, offline=None, pause=0.15):
         self.ua, self.offline, self.pause, self._last = ua, offline, pause, 0.0
 
-    def json(self, url, name):
+    def json(self, url, name, sec=True):
         if self.offline:
             path = os.path.join(self.offline, name)
             if not os.path.isfile(path):
                 raise FactsError("offline: no file %s" % path)
             with open(path, encoding="utf-8") as fh:
                 return json.load(fh)
-        if not self.ua:
+        if sec and not self.ua:
             raise FactsError(UA_HELP)
         gap = time.time() - self._last
         if gap < self.pause:
             time.sleep(self.pause - gap)
         self._last = time.time()
-        req = urllib.request.Request(url, headers={"User-Agent": self.ua,
+        req = urllib.request.Request(url, headers={"User-Agent": self.ua if sec else BROWSER_UA,
                                                    "Accept-Encoding": "gzip"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as resp:
                 data = resp.read()
                 if resp.headers.get("Content-Encoding") == "gzip":
                     data = gzip.decompress(data)
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
-                raise FactsError("SEC has no data at %s (no XBRL filings for this CIK?)" % url)
+                raise FactsError("no data at %s" % url)
             raise FactsError("HTTP %s for %s" % (exc.code, url))
         except urllib.error.URLError as exc:
             raise FactsError("could not reach %s: %s" % (url, exc.reason))
@@ -220,6 +233,79 @@ def _yoy_match(series_, end, days=365, slack=10):
     return series_[best[1]] if best else None
 
 
+def _cur_sym(cur):
+    return {"USD": "$", "INR": "₹", "EUR": "€", "GBP": "£", "JPY": "¥"}.get(cur or "USD", (cur or "") + " ")
+
+
+def analyse_yahoo(doc, ticker, quarters=6):
+    """Yahoo fundamentals-timeseries JSON -> same analysis shape as analyse()."""
+    ts_res = ((doc or {}).get("timeseries") or {}).get("result") or []
+    field_map = {
+        "quarterlyTotalRevenue": "revenue",
+        "quarterlyGrossProfit": "gross_profit",
+        "quarterlyOperatingIncome": "operating_income",
+        "quarterlyNetIncome": "net_income",
+        "quarterlyDilutedEPS": "eps_diluted",
+    }
+    by_end = {}
+    currency = None
+    for item in ts_res:
+        types = (item.get("meta") or {}).get("type") or []
+        if not types:
+            continue
+        ykey = types[0]
+        fkey = field_map.get(ykey)
+        if not fkey:
+            continue
+        for pt in item.get(ykey) or []:
+            if not isinstance(pt, dict) or pt.get("periodType") != "3M":
+                continue
+            end = pt.get("asOfDate")
+            val = (pt.get("reportedValue") or {}).get("raw")
+            if not end or val is None:
+                continue
+            currency = currency or pt.get("currencyCode") or "USD"
+            rec = by_end.setdefault(end, {"end": end, "fiscal": end[:7], "derived": False})
+            rec[fkey] = float(val)
+    if not by_end:
+        raise FactsError("no quarterly fundamentals found on Yahoo for %s" % ticker)
+    ends = sorted(by_end, reverse=True)
+    rows = []
+    for end in ends:
+        r = by_end[end]
+        rev = r.get("revenue")
+        gp = r.get("gross_profit")
+        op = r.get("operating_income")
+        ni = r.get("net_income")
+        eps = r.get("eps_diluted")
+        y, m, d = map(int, end.split("-"))
+        prior = None
+        for pe in ends:
+            py, pm, pd = map(int, pe.split("-"))
+            if abs((_dt.date(y - 1, m, min(d, 28)) - _dt.date(py, pm, pd)).days) <= 15:
+                prior = by_end[pe]
+                break
+        rows.append({
+            "end": end, "fiscal": r["fiscal"], "derived": False,
+            "revenue": rev, "gross_profit": gp, "operating_income": op, "net_income": ni, "eps_diluted": eps,
+            "gross_margin": round(100.0 * gp / rev, 1) if gp is not None and rev else None,
+            "operating_margin": round(100.0 * op / rev, 1) if op is not None and rev else None,
+            "net_margin": round(100.0 * ni / rev, 1) if ni is not None and rev else None,
+            "revenue_yoy": pct(rev, prior["revenue"]) if rev is not None and prior and prior.get("revenue") else None,
+            "net_income_yoy": pct(ni, prior["net_income"]) if ni is not None and prior and prior.get("net_income") else None,
+            "eps_yoy": pct(eps, prior["eps_diluted"]) if eps is not None and prior and prior.get("eps_diluted") else None,
+        })
+    ttm = None
+    if len(rows) >= 4:
+        last4 = rows[:4]
+        ttm = {}
+        for k in ("revenue", "net_income", "eps_diluted"):
+            vals = [x[k] for x in last4 if x[k] is not None]
+            ttm[k] = sum(vals) if len(vals) == 4 else None
+    return {"entity": ticker, "cik": None, "currency": currency or "USD",
+            "source": "Yahoo fundamentals", "rows": rows[:quarters], "ttm": ttm}
+
+
 def pct(a, b):
     if a is None or b in (None, 0):
         return None
@@ -299,9 +385,10 @@ def changes(result):
     cur = rows[0]
     prev = rows[1] if len(rows) > 1 else None
     out = []
+    cs = _cur_sym(result.get("currency"))
 
     def money(v):
-        return "n/a" if v is None else "$%.2fB" % (v / 1e9) if abs(v) >= 1e9 else "$%.1fM" % (v / 1e6)
+        return "n/a" if v is None else "%s%.2fB" % (cs, v / 1e9) if abs(v) >= 1e9 else "%s%.1fM" % (cs, v / 1e6)
 
     label = "Quarter ending %s%s" % (cur["end"], " (derived from the 10-K)" if cur["derived"] else "")
     line = "%s: revenue %s" % (label, money(cur["revenue"]))
@@ -311,7 +398,7 @@ def changes(result):
     if cur["net_income_yoy"] is not None:
         line += " (%+.1f%%)" % cur["net_income_yoy"]
     if cur["eps_diluted"] is not None:
-        line += ", diluted EPS $%.2f" % cur["eps_diluted"]
+        line += ", diluted EPS %s%.2f" % (cs, cur["eps_diluted"])
         if cur["eps_yoy"] is not None:
             line += " (%+.1f%%)" % cur["eps_yoy"]
     out.append(line + ".")
@@ -398,8 +485,12 @@ def _pm(v):
 
 
 def render(ticker, result, filings):
-    out = ["%s (%s), CIK %s. US$ millions except EPS. Source: SEC XBRL company facts." % (
-        result["entity"], ticker, result["cik"]), ""]
+    cur = result.get("currency") or "USD"
+    cs = _cur_sym(cur)
+    src = result.get("source") or "SEC XBRL company facts"
+    cik_part = (", CIK %s" % result["cik"]) if result.get("cik") else ""
+    out = ["%s (%s)%s. %s millions except EPS. Source: %s." % (
+        result["entity"], ticker, cik_part, "US$" if cur == "USD" else cur, src), ""]
     out.append("%-11s %-9s %10s %8s %7s %7s %7s %10s %8s %7s" % (
         "quarter end", "fiscal", "revenue", "rev yoy", "gross", "oper", "net",
         "net inc", "EPS dil", "EPS yoy"))
@@ -413,9 +504,9 @@ def render(ticker, result, filings):
     if t:
         out.append("")
         out.append("Last 4 quarters: revenue %s, net income %s, diluted EPS %s." % (
-            "$" + _m(t.get("revenue")) + "M" if t.get("revenue") is not None else "-",
-            "$" + _m(t.get("net_income")) + "M" if t.get("net_income") is not None else "-",
-            "$%.2f" % t["eps_diluted"] if t.get("eps_diluted") is not None else "-"))
+            cs + _m(t.get("revenue")) + "M" if t.get("revenue") is not None else "-",
+            cs + _m(t.get("net_income")) + "M" if t.get("net_income") is not None else "-",
+            "%s%.2f" % (cs, t["eps_diluted"]) if t.get("eps_diluted") is not None else "-"))
     out.append("")
     out.append("What changed:")
     for line in changes(result):
@@ -450,7 +541,7 @@ def metrics_row(ticker, result):
             "revenue_growth_yoy": cur.get("revenue_yoy"), "eps_growth_yoy": cur.get("eps_yoy"),
             "net_income_growth_yoy": cur.get("net_income_yoy"),
             "gross_margin": cur.get("gross_margin"), "operating_margin": cur.get("operating_margin"),
-            "net_margin": cur.get("net_margin"), "source": "SEC XBRL company facts"}
+            "net_margin": cur.get("net_margin"), "source": result.get("source") or "SEC XBRL company facts"}
 
 
 def clean_title(title):
@@ -483,35 +574,42 @@ def main(argv=None):
         ap.print_help()
         return 2
     ua = user_agent(args.user_agent, args.config)
-    if not ua and not args.offline:
+    wanted = args.tickers or [args.cik]
+    needs_sec = bool(args.cik) or any(not t.upper().endswith(".NS") for t in wanted)
+    if needs_sec and not ua and not args.offline:
         print("facts: " + UA_HELP, file=sys.stderr)
         return 2
     fetcher = Fetcher(ua, offline=args.offline)
     results, rows, failed = [], [], 0
     try:
-        ciks = {} if args.cik else ticker_ciks(fetcher)
+        ciks = {} if (args.cik or not needs_sec) else ticker_ciks(fetcher)
     except FactsError as exc:
-        print("facts: %s" % exc, file=sys.stderr)
-        return 2
-    wanted = args.tickers or [args.cik]
+        if any(not t.upper().endswith(".NS") for t in wanted):
+            print("facts: %s" % exc, file=sys.stderr)
+            return 2
+        ciks = {}
     for t in wanted:
         tick = t.upper()
         if args.cik:
             cik, name = str(args.cik).zfill(10), None
+        elif tick.endswith(".NS"):
+            cik, name = None, None
         else:
             cik, name = ciks.get(tick.replace("-", "."), (None, None))
-        if not cik:
-            print("facts: no SEC CIK for %s (is it a US filer? ETFs and foreign filers "
-                  "may not have XBRL facts)" % tick, file=sys.stderr)
-            failed += 1
-            continue
         try:
-            cf = fetcher.json(FACTS_URL % cik, "companyfacts-CIK%s.json" % cik)
-            result = analyse(cf, quarters=args.quarters, name=name)
-            filings = None
-            if not args.no_filings:
-                sub = fetcher.json(SUBMISSIONS_URL % cik, "submissions-CIK%s.json" % cik)
-                filings = latest_filings(sub, cik, fetcher)
+            if cik:
+                cf = fetcher.json(FACTS_URL % cik, "companyfacts-CIK%s.json" % cik)
+                result = analyse(cf, quarters=args.quarters, name=name)
+                filings = None
+                if not args.no_filings:
+                    sub = fetcher.json(SUBMISSIONS_URL % cik, "submissions-CIK%s.json" % cik)
+                    filings = latest_filings(sub, cik, fetcher)
+            else:
+                ysym = tick if tick.endswith(".NS") else tick.replace(".", "-")
+                url = YAHOO_TS_URL % (urllib.parse.quote(ysym), int(time.time()) + 86400)
+                doc = fetcher.json(url, "yahoo-facts-%s.json" % tick, sec=False)
+                result = analyse_yahoo(doc, tick, quarters=args.quarters)
+                filings = None
         except FactsError as exc:
             print("facts: %s: %s" % (tick, exc), file=sys.stderr)
             failed += 1

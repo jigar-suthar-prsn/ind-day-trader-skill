@@ -195,6 +195,26 @@ class ParseReport(unittest.TestCase):
         self.assertEqual(ptr.iso("6/17/27"), "2027-06-17")
         self.assertIsNone(ptr.iso("13/45/2026"))
 
+    def test_nse_bulk_and_block_deals(self):
+        sample = {
+            "as_on_date": "14-Dec-2026",
+            "BULK_DEALS_DATA": [{"symbol": "RELIANCE", "name": "Reliance Industries", "buySell": "BUY",
+                                 "clientName": "ABC FUND", "qty": "100000", "watp": "1280.50", "date": "14-Dec-2026"}],
+            "BLOCK_DEALS_DATA": [{"symbol": "TCS", "name": "TCS Ltd", "buySell": "SELL",
+                                  "clientName": "XYZ CAPITAL", "qty": "50000", "watp": "4100", "date": "14-Dec-2026"}],
+        }
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            json.dump(sample, tf)
+            path = tf.name
+        try:
+            code, out, _ = run(["nse", "--offline", path, "--tickers", "RELIANCE.NS"])
+            self.assertEqual(code, 0)
+            self.assertIn("RELIANCE.NS", out)
+            self.assertNotIn("TCS.NS", out)
+            self.assertIn("12.80 Cr", out)
+        finally:
+            os.remove(path)
+
 
 if __name__ == "__main__":
     unittest.main()

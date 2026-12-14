@@ -31,6 +31,7 @@ optional, to read the PDFs locally):
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/ptr.py" --help
+python3 "${CLAUDE_SKILL_DIR}/ptr.py" nse --tickers RELIANCE.NS   # NSE Bulk & Block Deals (Indian alternative)
 ```
 
 ## What it reads and writes
