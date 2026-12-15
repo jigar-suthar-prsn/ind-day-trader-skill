@@ -210,6 +210,19 @@ Open `http://127.0.0.1:8765` to view:
 - Nifty 50 scanner watchlist (`trader-scanner/nifty50.txt`), active entry/exit plan (`15:15` flat-by), Time Machine odds, proposed orders, risk verdicts, and alerts
 - Trigger **Run Daily Scan**, **Run ORB Scan**, or **Load Mock Preview** from the UI
 
+### UI Controls (Top Bar)
+- **Run Daily Scan**: Runs `scan.py daily` on `trader-scanner/nifty50.txt` and updates `trader/watchlist.json`.
+- **Run ORB Scan**: Runs `scan.py orb` (opening-range breakout) on `trader-scanner/nifty50.txt` and updates `trader/watchlist.json`.
+- **Load Mock Preview**: Calls `POST /api/seed-mock` to populate sample Nifty 50 mock data for layout previewing (overwrites current generated mock files).
+- **Clear**: Calls `POST /api/clear-mock` to clear generated mock state files.
+- **Refresh**: Re-fetches `GET /api/state` to show the latest files written by automations or CLI runs.
+
+### UI Tabs
+- **Overview**: **Scanner Watchlist** (`trader/watchlist.json`), **Active Plan & Exit** (`trader/plan.json`), and **Time Machine Simulation** (10,000 Monte Carlo replays from `trader/timemachine.json`).
+- **Orders & Risk**: **Proposed Bracket Orders** (`trader/orders.json`), **Risk Manager Verdicts** (`trader/state/risk.json`), **Closed Paper Trades (30-Day Eval)** with exit reason and realized ₹ P&L, and **Paper Fill Log**.
+- **Alerts & News**: **Price & Time Alerts** (stop, target, `15:15` flat-by rules in `trader/state/alerts.json`) and **News Monitor State** (`trader/state/news.json`).
+- **30-Day Rules**: **30-Day Mock Trial Rules (INR)** from `trader/config.json` and the **Mobile App API Contract** endpoints.
+
 REST endpoints (`GET /api/state`, `POST /api/run/daily`, `POST /api/run/orb`, `POST /api/run/alerts`) are CORS-enabled so a future mobile app can use the same backend.
 
 ## Files

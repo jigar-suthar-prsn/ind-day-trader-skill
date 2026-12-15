@@ -397,7 +397,34 @@
     function renderAlerts() {
       const rules = (STATE.alerts || {}).rules || [];
       const rung = ((STATE.alerts_state || {}).rung) || {};
-      const seen = Object.keys(((STATE.news || {}).seen) || {});
+      const newsState = STATE.news || {};
+      const seen = Object.keys(newsState.seen || {});
+      const items = newsState.latest_items || [];
+      const movesMap = {};
+      (newsState.latest_moves || []).forEach(m => { movesMap[m.ticker] = m; });
+      const byTicker = {};
+      items.forEach(it => {
+        const t = it.ticker || 'MARKET';
+        (byTicker[t] = byTicker[t] || []).push(it);
+      });
+      const tickers = Object.keys(byTicker).sort();
+      const newsHtml = tickers.length ? tickers.map(t => {
+        const mv = movesMap[t];
+        const mvBadge = mv ? `<span class="pill ${mv.pct >= 0 ? 'green' : 'red'}">${mv.pct >= 0 ? '+' : ''}${mv.pct.toFixed(2)}%</span>` : '';
+        const rows = byTicker[t].slice(0, 8).map(it => {
+          const ts = it.time ? new Date(it.time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+          const title = it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener" style="color:var(--fg);text-decoration:underline">${esc(it.title)}</a>` : esc(it.title);
+          const tag = it.important ? '<span class="pill yellow">NSE</span>' : `<span class="pill">${esc(it.source || 'News')}</span>`;
+          return `<tr><td class="mono" style="white-space:nowrap">${esc(ts)}</td><td>${tag}</td><td>${title}</td></tr>`;
+        }).join('');
+        return `<div style="margin-bottom:14px">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+            <strong class="mono">${esc(t)}</strong>${mvBadge}
+            <span class="sub">${byTicker[t].length} item(s)</span>
+          </div>
+          <div class="table-wrap"><table><tbody>${rows}</tbody></table></div>
+        </div>`;
+      }).join('') : `<div class="empty">${seen.length ? `${seen.length} headline(s) tracked in trader/state/news.json. Run news monitor to populate details.` : 'No news checks run yet.'}</div>`;
       return `<div class="grid">
         <section class="card col-6"><div class="card-head"><h2 class="card-title">Price &amp; Time Alerts</h2></div>
           ${rules.length ? `<div class="table-wrap"><table>
@@ -410,8 +437,8 @@
               <td>${rung[r.id] ? '<span class="pill green">Rung</span>' : '<span class="pill">Armed</span>'}</td>
             </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No alert rules configured.</div>`}
         </section>
-        <section class="card col-6"><div class="card-head"><h2 class="card-title">News Monitor State</h2></div>
-          <div class="empty">${seen.length ? `${seen.length} headline(s) tracked in trader/state/news.json.` : 'No news checks run yet.'}</div>
+        <section class="card col-6"><div class="card-head"><h2 class="card-title">News Monitor (Stock-wise)</h2><span class="mono sub">${seen.length} tracked</span></div>
+          ${newsHtml}
         </section>
       </div>`;
     }
