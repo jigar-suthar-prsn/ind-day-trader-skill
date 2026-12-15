@@ -15,6 +15,9 @@ import subprocess
 import sys
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import learner
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRADER = os.path.join(ROOT, "trader")
 STATE_PATH = os.path.join(TRADER, "state", "runner.json")
@@ -108,14 +111,16 @@ def run_orb(now_ist=None, slot=None):
             return
         wl = _read_json(os.path.join(TRADER, "watchlist.json"), {})
         skip = _traded_today(today)
-        hits = [h.get("symbol") for h in wl.get("hits", []) if h.get("symbol") and h["symbol"].upper() not in skip]
-        if not hits:
-            msg = "All ORB hits already held or bought today"
+        learning = learner.evaluate_learning(TRADER, today)
+        raw_hits = [h for h in wl.get("hits", []) if h.get("symbol") and h["symbol"].upper() not in skip]
+        ranked = learner.rank_hits(raw_hits, learning, today)
+        if not ranked:
+            msg = "All ORB hits already traded today or in cooldown"
             print(f"runner: {msg}")
             buf.append(msg)
             _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, msg, buf)
             return
-        sym = hits[0]
+        sym = ranked[0]["symbol"]
         _run("trader-entry/entry.py", "check", sym, "--write", check=False, log_buf=buf)
         entry = _read_json(os.path.join(TRADER, "entry.json"), {})
         if entry.get("status") != "triggered":
@@ -142,8 +147,9 @@ def run_orb(now_ist=None, slot=None):
             buf.append(msg)
             _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, msg, buf)
             return
-        _run("trader-budget/size.py", "--write", log_buf=buf)
-        risk = _run("trader-risk/check.py", check=False, log_buf=buf)
+        cfg_path = learner.effective_config_path(TRADER, learning)
+        _run("trader-budget/size.py", "--config", cfg_path, "--write", log_buf=buf)
+        risk = _run("trader-risk/check.py", "--config", cfg_path, check=False, log_buf=buf)
         if risk.returncode != 0:
             msg = f"Risk blocked {sym}"
             print(f"runner: {msg}")
@@ -177,6 +183,7 @@ def run_monitor(now_ist=None, slot=None):
                 summary = "Monitor completed"
             if al.returncode == 0:
                 summary += " · alerts rang"
+            learner.evaluate_learning(TRADER, started.date().isoformat())
     except Exception as exc:
         status, summary = "error", str(exc)
         buf.append(f"[error] {exc}")

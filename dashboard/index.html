@@ -716,6 +716,8 @@
     function renderConfig() {
       const c = STATE.config || {};
       const tr = STATE.trial || {};
+      const lr = STATE.learning || {};
+      const syms = Object.entries(lr.symbols || {});
       return `<div class="grid">
         <section class="card col-6"><div class="card-head"><h2 class="card-title">30-Day Mock Trial Rules (INR)</h2></div>
           <dl class="kv">
@@ -729,7 +731,27 @@
             <dt>Flat By (IST)</dt><dd class="mono">${esc(c.flat_by)}</dd>
           </dl>
         </section>
-        <section class="card col-6"><div class="card-head"><h2 class="card-title">Mobile App API Contract</h2></div>
+        <section class="card col-6">
+          <div class="card-head">
+            <h2 class="card-title">Adaptive Learner</h2>
+            <span class="pill ${(lr.risk_multiplier || 1) < 1 ? 'amber' : 'green'} mono">${Math.round((lr.risk_multiplier || 1) * 100)}% Size</span>
+          </div>
+          <dl class="kv">
+            <dt>Status</dt><dd>${esc(lr.reason || 'Normal sizing (100%)')}</dd>
+            <dt>Global Loss Streak</dt><dd class="mono">${esc(lr.global_loss_streak || 0)}</dd>
+            <dt>Cooldown Symbols</dt><dd class="mono">${(lr.cooldown_symbols || []).length ? esc(lr.cooldown_symbols.join(', ')) : 'None'}</dd>
+          </dl>
+          ${syms.length ? `<div class="table-wrap" style="margin-top:12px"><table>
+            <thead><tr><th>Symbol</th><th>W / L</th><th>Net P&amp;L</th><th>Score</th><th>Cooldown</th></tr></thead>
+            <tbody>${syms.map(([s, st]) => `<tr>
+              <td class="mono"><strong>${esc(s)}</strong></td>
+              <td class="mono">${esc(st.wins)}W / ${esc(st.losses)}L</td>
+              <td class="mono" style="color:${st.pnl >= 0 ? 'var(--green)' : 'var(--red)'}">${st.pnl >= 0 ? '+' : ''}${inr(st.pnl)}</td>
+              <td class="mono">${esc(st.score)}</td>
+              <td class="mono">${esc(st.cooldown_until || '—')}</td>
+            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No closed trades learned from yet.</div>`}
+        </section>
+        <section class="card col-12"><div class="card-head"><h2 class="card-title">Mobile App API Contract</h2></div>
           <p class="sub" style="margin-top:0">Point any future mobile app (React Native / Flutter / Android) at these local REST endpoints:</p>
           <dl class="kv">
             <dt>Full Desk State</dt><dd class="mono">GET /api/state</dd>

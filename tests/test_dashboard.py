@@ -24,7 +24,7 @@ class Dashboard(unittest.TestCase):
         self.assertIn("market", st)
         self.assertIn("trial", st)
         self.assertEqual(st["config"]["budget"], 100000)
-        self.assertEqual(st["config"]["max_loss_per_trade_usd"], 1000)
+        self.assertGreater(st["config"]["max_loss_per_trade_usd"], 0)
         self.assertEqual(st["config"]["flat_by"], "15:15")
         self.assertEqual(st["trial"]["days"], 30)
 

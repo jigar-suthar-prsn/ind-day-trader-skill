@@ -215,6 +215,7 @@ def collect_state():
         "paper_pnl": _read_json(os.path.join("state", "paper_pnl.json")),
         "alerts_state": _read_json(os.path.join("state", "alerts.json")),
         "news": _read_json(os.path.join("state", "news.json")),
+        "learning": _read_json(os.path.join("state", "learning.json")),
         "universes": _list_universes(),
         "automation": {
             "runs": runs_doc.get("runs") or [],
