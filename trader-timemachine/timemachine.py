@@ -307,8 +307,22 @@ def split_sessions(bars):
 
 
 def full_sessions(days, before):
-    """Full sessions (all 78 bars) strictly before the plan's date, oldest first,
-    and the short ones that were left out (half days, gaps)."""
+    """Full sessions strictly before the plan's date, oldest first,
+    and the short ones that were left out (half days, gaps).
+    If fewer than MIN_SESSIONS strict full days exist (common for NSE on Yahoo),
+    flat-fill days missing <= 5 zero-volume bars."""
+    def _fill_day(d, s):
+        first_k = min(s)
+        prev_c = s[first_k]["o"]
+        filled = []
+        for i in range(SESSION_BARS):
+            if i in s:
+                filled.append(s[i])
+                prev_c = s[i]["c"]
+            else:
+                filled.append({"date": d, "slot": i, "o": prev_c, "h": prev_c, "l": prev_c, "c": prev_c, "v": 0})
+        return filled
+
     full, short = [], []
     for d in sorted(days):
         if d >= before:
@@ -318,6 +332,19 @@ def full_sessions(days, before):
             full.append((d, [s[i] for i in range(SESSION_BARS)]))
         else:
             short.append({"date": d, "bars": len(s)})
+
+    if len(full) < MIN_SESSIONS:
+        full, short = [], []
+        for d in sorted(days):
+            if d >= before:
+                continue
+            s = days[d]
+            if len(s) == SESSION_BARS:
+                full.append((d, [s[i] for i in range(SESSION_BARS)]))
+            elif len(s) >= SESSION_BARS - 5:
+                full.append((d, _fill_day(d, s)))
+            else:
+                short.append({"date": d, "bars": len(s)})
     return full, short
 
 
@@ -522,7 +549,7 @@ def load_plan(a, now_utc):
 def normalize_plan(raw, src="flags"):
     """A plan dict (trader/plan.json shape) -> the checked plan the time machine runs."""
     sym = str(raw.get("symbol") or "").strip().upper()
-    if not re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", sym):
+    if not re.match(r"^[A-Z][A-Z0-9.\-]{0,19}$", sym):
         raise TMError("the plan needs a ticker symbol, got %r" % raw.get("symbol"))
     side = str(raw.get("side") or "buy").lower()
     if side not in ("buy", "sell"):
@@ -677,7 +704,7 @@ def time_machine(text, plan, now_utc, replays=10000, seed=19, window=2, until=No
     result = chart_result(text, sym)
     meta, bars, dropped = parse_bars(result, now_utc)
     msym = str(meta.get("symbol") or "").upper()
-    if msym and msym != sym.replace(".", "-"):
+    if msym and msym not in (sym, sym.replace(".", "-")):
         raise TMError("the data is for %s but the plan is for %s" % (msym, sym))
     gran = meta.get("dataGranularity")
     if gran and gran != "5m":
