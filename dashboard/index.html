@@ -196,6 +196,11 @@
     let TAB = 'overview';
     let LOG_FILTER = 'all';
     let NEWS_QUERY = '';
+    let FEED = null;
+    let FEED_UNIVERSE = 'nifty50.txt';
+    let FEED_QUERY = '';
+    let FEED_ONLY_HITS = false;
+    let FEED_LOADING = false;
 
     const inr = (n) => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -244,8 +249,10 @@
       const auto = STATE.automation || {};
       const runs = auto.runs || [];
       const errCount = runs.filter(r => r.status === 'error').length;
+      const totalUni = ((STATE.universes || [])[0] || {}).count || 0;
       const items = [
         { id: 'overview', label: 'Overview', cnt: ((STATE.watchlist || {}).hits || []).length },
+        { id: 'feed', label: 'Live Feed', cnt: FEED ? FEED.live_count : totalUni },
         { id: 'orders', label: 'Orders & Risk', cnt: ((STATE.portfolio || {}).positions || []).length + ((STATE.orders || {}).orders || []).length },
         { id: 'alerts', label: 'Alerts & News', cnt: ((STATE.alerts || {}).rules || []).length },
         { id: 'logs', label: 'Logs & Runs', cnt: errCount ? `${errCount} err` : runs.length },
@@ -317,9 +324,27 @@
       renderTab();
     }
 
+    async function loadFeed(uni) {
+      if (uni) FEED_UNIVERSE = uni;
+      FEED_LOADING = true;
+      if (TAB === 'feed') renderTab();
+      try {
+        const res = await fetch('/api/feed?universe=' + encodeURIComponent(FEED_UNIVERSE));
+        FEED = await res.json();
+      } finally {
+        FEED_LOADING = false;
+        renderTabs();
+        if (TAB === 'feed') renderTab();
+      }
+    }
+
     function renderTab() {
       const root = document.getElementById('tab-content');
       if (TAB === 'overview') root.innerHTML = renderOverview();
+      else if (TAB === 'feed') {
+        if (!FEED && !FEED_LOADING) loadFeed(FEED_UNIVERSE);
+        root.innerHTML = renderFeed();
+      }
       else if (TAB === 'orders') root.innerHTML = renderOrders();
       else if (TAB === 'alerts') root.innerHTML = renderAlerts();
       else if (TAB === 'logs') root.innerHTML = renderLogs();
@@ -564,6 +589,52 @@
         <section class="card col-6">
           <div class="card-head"><h2 class="card-title">Raw dashboard.log</h2></div>
           <pre class="logbox mono">${esc(auto.dashboard_log || 'No dashboard.log output yet.')}</pre>
+        </section>
+      </div>`;
+    }
+
+    function renderFeed() {
+      const unis = STATE.universes || [];
+      if (unis.length && !unis.some(u => u.name === FEED_UNIVERSE)) FEED_UNIVERSE = unis[0].name;
+      const rows = ((FEED && FEED.rows) || []).filter(r => {
+        if (FEED_ONLY_HITS && !(r.setups && r.setups.length)) return false;
+        if (FEED_QUERY.trim() && !r.symbol.toLowerCase().includes(FEED_QUERY.trim().toLowerCase())) return false;
+        return true;
+      });
+      const gainers = ((FEED && FEED.rows) || []).filter(r => r.pct > 0).length;
+      const losers = ((FEED && FEED.rows) || []).filter(r => r.pct < 0).length;
+      const hitsCnt = ((FEED && FEED.rows) || []).filter(r => r.setups && r.setups.length).length;
+      const uniOpts = unis.map(u => `<option value="${esc(u.name)}" ${u.name === FEED_UNIVERSE ? 'selected' : ''}>${esc(u.name)} (${esc(u.count)})</option>`).join('');
+      return `<div class="grid">
+        <section class="card col-12">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <h2 class="card-title">Live Universe Feed</h2>
+              <select class="search" aria-label="Select universe" onchange="loadFeed(this.value)">${uniOpts}</select>
+              <button class="primary" onclick="loadFeed(FEED_UNIVERSE)" ${FEED_LOADING ? 'disabled' : ''}>${FEED_LOADING ? 'Fetching...' : 'Fetch Live Feed'}</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <input class="search" type="search" placeholder="Filter symbol..." value="${esc(FEED_QUERY)}" oninput="FEED_QUERY=this.value;renderTab()">
+              <button class="chip ${FEED_ONLY_HITS ? 'active' : ''}" onclick="FEED_ONLY_HITS=!FEED_ONLY_HITS;renderTab()">Setup hits only (${hitsCnt})</button>
+            </div>
+          </div>
+          ${FEED ? `<div class="badges" style="margin-bottom:12px">
+            <span class="pill blue mono">${esc(FEED.live_count)}/${esc(FEED.total)} quotes</span>
+            <span class="pill green mono">${gainers} up</span>
+            <span class="pill red mono">${losers} down</span>
+            <span class="sub mono">Updated: ${esc(FEED.fetched_at_ist)}</span>
+          </div>` : ''}
+          ${rows.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>Symbol</th><th>Price</th><th>Prev Close</th><th>Change</th><th>% Move</th><th>Watchlist Setups</th></tr></thead>
+            <tbody>${rows.map((r, i) => `<tr>
+              <td class="mono sub">${i + 1}</td>
+              <td class="mono"><strong>${esc(r.symbol)}</strong></td>
+              <td class="mono">${inr(r.price)}</td>
+              <td class="mono">${inr(r.prev_close)}</td>
+              <td class="mono" style="color:${r.change > 0 ? 'var(--green)' : r.change < 0 ? 'var(--red)' : 'var(--muted-fg)'}">${r.change == null ? '—' : (r.change >= 0 ? '+' : '') + inr(r.change)}</td>
+              <td>${r.pct == null ? '—' : `<span class="pill ${r.pct >= 0 ? 'green' : 'red'} mono">${r.pct >= 0 ? '+' : ''}${r.pct.toFixed(2)}%</span>`}</td>
+              <td>${(r.setups || []).length ? r.setups.map(s => `<span class="pill blue">${esc(s)}</span>`).join(' ') : '<span class="sub">—</span>'}</td>
+            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">${FEED_LOADING ? 'Fetching live quotes from Yahoo Finance...' : 'No stocks match filter.'}</div>`}
         </section>
       </div>`;
     }

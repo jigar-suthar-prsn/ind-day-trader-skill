@@ -11,8 +11,12 @@ import http.server
 import importlib.util
 import json
 import os
+import ssl
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DASH_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -70,6 +74,76 @@ def _tail_log(rel_path, lines=120):
         return ""
 
 
+def _read_universe(path):
+    items = []
+    with open(path, encoding="utf-8") as fh:
+        for ln in fh:
+            ln = ln.strip()
+            if not ln or ln.startswith("#"):
+                continue
+            parts = ln.split("|", 1)
+            sym = parts[0].strip()
+            if sym.lower() in ("symbol", "ticker"):
+                continue
+            items.append((sym, parts[1].strip() if len(parts) > 1 else ""))
+    return items
+
+
+def _list_universes():
+    scan_dir = os.path.join(ROOT, "trader-scanner")
+    out = []
+    for name in sorted(os.listdir(scan_dir)):
+        if not name.endswith(".txt"):
+            continue
+        p = os.path.join(scan_dir, name)
+        try:
+            out.append({"name": name, "count": len(_read_universe(p))})
+        except OSError:
+            pass
+    return out
+
+
+def fetch_universe_feed(universe="nifty50.txt"):
+    """Fetch live/latest quotes for all symbols in trader-scanner/<universe> via Yahoo spark."""
+    name = os.path.basename(universe or "nifty50.txt")
+    path = os.path.join(ROOT, "trader-scanner", name)
+    if not name.endswith(".txt") or not os.path.exists(path):
+        return 404, {"error": f"universe not found: {name}"}
+    entries = _read_universe(path)
+    syms = [s for s, _ in entries]
+    names = dict(entries)
+    wl = _read_json("watchlist.json") or {}
+    setups_map = {h.get("symbol"): (h.get("setups") or []) for h in wl.get("hits", []) if h.get("symbol")}
+    ctx = ssl.create_default_context(cafile="/etc/ssl/cert.pem") if os.path.exists("/etc/ssl/cert.pem") else None
+    quotes = {}
+    for i in range(0, len(syms), 20):
+        batch = syms[i:i + 20]
+        url = ("https://query2.finance.yahoo.com/v8/finance/spark?symbols="
+               + urllib.parse.quote(",".join(batch)) + "&range=5d&interval=1d")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; ind-day-trader/1.0)"})
+        try:
+            with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except (OSError, urllib.error.URLError, ValueError):
+            continue
+        for sym, node in (data or {}).items():
+            meta = ((node.get("response") or [{}])[0].get("meta") or {}) if "response" in node else {}
+            closes = [c for c in (node.get("close") or []) if c is not None]
+            price = meta.get("regularMarketPrice") or (closes[-1] if closes else None)
+            prev = meta.get("chartPreviousClose") or (closes[-2] if len(closes) >= 2 else None)
+            if price is not None:
+                chg = round(price - prev, 2) if prev else None
+                pct = round((chg / prev) * 100, 2) if (chg is not None and prev) else None
+                quotes[sym] = {"symbol": sym, "name": names.get(sym, ""), "price": round(float(price), 2),
+                               "prev_close": round(float(prev), 2) if prev else None,
+                               "change": chg, "pct": pct, "setups": setups_map.get(sym, [])}
+    rows = [quotes.get(s, {"symbol": s, "name": names.get(s, ""), "price": None, "prev_close": None, "change": None,
+                           "pct": None, "setups": setups_map.get(s, [])}) for s in syms]
+    now_ist = (datetime.datetime.now(datetime.timezone.utc) + IST_OFFSET).strftime("%Y-%m-%d %H:%M:%S IST")
+    return 200, {"universe": name, "fetched_at_ist": now_ist, "total": len(rows),
+                 "live_count": sum(1 for r in rows if r["price"] is not None), "rows": rows}
+
+
 def _launchd_services():
     services = {}
     try:
@@ -112,6 +186,7 @@ def collect_state():
         "paper_pnl": _read_json(os.path.join("state", "paper_pnl.json")),
         "alerts_state": _read_json(os.path.join("state", "alerts.json")),
         "news": _read_json(os.path.join("state", "news.json")),
+        "universes": _list_universes(),
         "automation": {
             "runs": runs_doc.get("runs") or [],
             "runner_state": _read_json(os.path.join("state", "runner.json")) or {},
@@ -254,6 +329,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/state":
             self._send_json(200, collect_state())
+            return
+        if path == "/api/feed":
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            uni = (qs.get("universe") or ["nifty50.txt"])[0]
+            code, res = fetch_universe_feed(uni)
+            self._send_json(code, res)
             return
         self._send_json(404, {"error": "not found"})
 
