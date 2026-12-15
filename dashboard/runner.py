@@ -126,6 +126,22 @@ def run_orb(now_ist=None, slot=None):
             return
         _run("trader-exit/exit.py", "plan", "--write", log_buf=buf)
         _run("trader-timemachine/timemachine.py", "run", "--until", "15:15", "--write", log_buf=buf)
+        tm_doc = _read_json(os.path.join(TRADER, "timemachine.json"), {})
+        mc = tm_doc.get("mc") or {}
+        tp = tm_doc.get("plan") or {}
+        p_t = float(mc.get("p_target") or 0)
+        p_s = float(mc.get("p_stop") or 0)
+        avg_r = float(mc.get("avg_R") or 0)
+        target_r = float(tp.get("target_r") or 2.0)
+        resolved = p_t + p_s
+        win_share = (p_t / resolved) if resolved > 0 else 0.0
+        breakeven = 1.0 / (1.0 + target_r)
+        if avg_r <= 0 or win_share < breakeven:
+            msg = f"TM blocked {sym} (avg_R={avg_r:+.3f}R, win={win_share*100:.1f}% < {breakeven*100:.1f}%)"
+            print(f"runner: {msg}")
+            buf.append(msg)
+            _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, msg, buf)
+            return
         _run("trader-budget/size.py", "--write", log_buf=buf)
         risk = _run("trader-risk/check.py", check=False, log_buf=buf)
         if risk.returncode != 0:
