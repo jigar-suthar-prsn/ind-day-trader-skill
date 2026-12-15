@@ -816,9 +816,6 @@
           </dl>`;
       }
 
-      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
-      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
-      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-7"><div class="card-head"><h2 class="card-title">Scanner Watchlist</h2><span class="mono sub">${esc(wl.as_of || '')}</span></div>${wlHtml}</section>
         <section class="card col-5"><div class="card-head"><h2 class="card-title">Active Plan &amp; Exit</h2></div>${planHtml}</section>
@@ -834,9 +831,6 @@
       const closed = (STATE.paper_pnl || {}).trades || [];
       const openPnl = positions.reduce((acc, p) => acc + (p.unrealized_pnl || 0), 0);
       const hasLive = positions.some(p => p.current_price != null);
-      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
-      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
-      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head">
@@ -940,9 +934,6 @@
         </div>`;
       }).join('') : `<div class="empty">${seen.length ? `${seen.length} headline(s) tracked. No match for "${esc(NEWS_QUERY)}".` : 'No news checks run yet.'}</div>`;
 
-      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
-      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
-      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-5"><div class="card-head"><h2 class="card-title">Price &amp; Time Alerts</h2></div>
           ${rules.length ? `<div class="table-wrap"><table>
@@ -993,9 +984,6 @@
 
       const svcHtml = services.map(s => `<span class="pill ${s.active ? 'green' : 'red'}"><i class="dot"></i>${esc(s.label)} ${s.pid ? `(PID ${esc(s.pid)})` : `(exit ${esc(s.exit_code ?? 'off')})`}</span>`).join(' ');
 
-      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
-      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
-      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head"><h2 class="card-title">LaunchAgent Services</h2><div class="badges">${svcHtml}</div></div>
@@ -1043,9 +1031,6 @@
       const losers = ((FEED && FEED.rows) || []).filter(r => r.pct < 0).length;
       const hitsCnt = ((FEED && FEED.rows) || []).filter(r => r.setups && r.setups.length).length;
       const uniOpts = unis.map(u => `<option value="${esc(u.name)}" ${u.name === FEED_UNIVERSE ? 'selected' : ''}>${esc(u.name)} (${esc(u.count)})</option>`).join('');
-      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
-      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
-      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head">
@@ -1086,9 +1071,6 @@
       const tr = STATE.trial || {};
       const lr = STATE.learning || {};
       const syms = Object.entries(lr.symbols || {});
-      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
-      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
-      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-6"><div class="card-head"><h2 class="card-title">30-Day Mock Trial Rules (INR)</h2></div>
           <dl class="kv">
