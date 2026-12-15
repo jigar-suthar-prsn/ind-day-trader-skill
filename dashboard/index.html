@@ -201,6 +201,7 @@
     let FEED_QUERY = '';
     let FEED_ONLY_HITS = false;
     let FEED_LOADING = false;
+    let FEED_AUTO = true;
 
     const inr = (n) => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -612,6 +613,7 @@
               <h2 class="card-title">Live Universe Feed</h2>
               <select class="search" aria-label="Select universe" onchange="loadFeed(this.value)">${uniOpts}</select>
               <button class="primary" onclick="loadFeed(FEED_UNIVERSE)" ${FEED_LOADING ? 'disabled' : ''}>${FEED_LOADING ? 'Fetching...' : 'Fetch Live Feed'}</button>
+              <button class="chip ${FEED_AUTO ? 'active' : ''}" onclick="FEED_AUTO=!FEED_AUTO;renderTab()" title="Auto-refresh every 30s">Auto 30s: ${FEED_AUTO ? 'ON' : 'OFF'}</button>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <input class="search" type="search" placeholder="Filter symbol..." value="${esc(FEED_QUERY)}" oninput="FEED_QUERY=this.value;renderTab()">
@@ -668,6 +670,10 @@
     }
 
     loadState();
+    setInterval(() => {
+      if (document.hidden) return;
+      if (TAB === 'feed' && FEED_AUTO && !FEED_LOADING) loadFeed(FEED_UNIVERSE);
+    }, 30000);
   </script>
 </body>
 </html>
