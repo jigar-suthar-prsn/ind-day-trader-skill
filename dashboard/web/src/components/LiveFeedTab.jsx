@@ -28,16 +28,21 @@ export default function LiveFeedTab({
       title={
         <div className="flex flex-wrap items-center gap-2.5">
           <span>Live Universe Feed</span>
-          <select
-            value={universe}
-            onChange={(e) => onFetchFeed(e.target.value)}
-            aria-label="Select universe"
-            className="bg-[var(--muted)] text-[var(--fg)] border border-[var(--border)] rounded-lg px-2.5 py-1 text-xs"
-          >
+          <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[var(--muted)] border border-[var(--border)]">
             {unis.map((u) => (
-              <option key={u.name} value={u.name}>{u.name} ({u.count})</option>
+              <button
+                key={u.name}
+                onClick={() => onFetchFeed(u.name)}
+                className={`cursor-pointer px-2.5 py-1 rounded-md text-xs font-semibold mono transition ${
+                  u.name === universe
+                    ? 'bg-[var(--card)] text-[var(--fg)] shadow-xs border border-[var(--border-hi)]'
+                    : 'text-[var(--muted-fg)] hover:text-[var(--fg)] border border-transparent'
+                }`}
+              >
+                {u.name.replace('.txt', '')} ({u.count})
+              </button>
             ))}
-          </select>
+          </div>
           <Btn variant="primary" disabled={loading} onClick={() => onFetchFeed(universe)}>
             {loading ? 'Fetching...' : 'Fetch Live Feed'}
           </Btn>
