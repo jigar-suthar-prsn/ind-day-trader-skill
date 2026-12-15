@@ -585,7 +585,7 @@
 
       const todayStr = (STATE.market || {}).date || '';
       const todayBroker = broker.filter(b => !todayStr || b.date === todayStr || (b.at || '').startsWith(todayStr));
-      const todayRuns = runs.filter(r => !todayStr || (r.started_at || '').startsWith(todayStr));
+      const todayRuns = runs.filter(r => r.job !== 'monitor' && (!todayStr || (r.started_at || '').startsWith(todayStr)));
       const feedEvents = [
         ...todayBroker.slice(-8).reverse().map(b => ({
           kind: b.side === 'buy' ? 'Bought' : 'Sold',
