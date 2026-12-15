@@ -72,6 +72,12 @@ def enter_mock_trades(trader_dir=TRADER, now_text=None):
     verdicts = {r.get("index"): r for r in (risk_doc or {}).get("results", [])}
     now_utc = ticket.parse_now(now_text)
     today = ticket.to_eastern(now_utc).date().isoformat()
+    broker_doc = _read(st_path, {})
+    held |= {
+        str(x.get("symbol") or "").upper()
+        for x in (broker_doc or {}).get("orders", [])
+        if x.get("date") == today and x.get("side") == "buy"
+    }
     entered = []
     for idx, o in enumerate((orders_doc or {}).get("orders", []), 1):
         v = verdicts.get(idx, {})
