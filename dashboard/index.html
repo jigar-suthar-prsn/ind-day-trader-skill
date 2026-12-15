@@ -388,12 +388,25 @@
         : `<div class="empty">No active entry or exit plan yet.</div>`;
 
       let tmHtml = `<div class="empty">No Time Machine replay yet.</div>`;
+      let tmHead = '';
       if (tm && tm.mc) {
         const mc = tm.mc;
+        const tp = tm.plan || {};
         const pt = (mc.p_target * 100).toFixed(1);
         const ps = (mc.p_stop * 100).toFixed(1);
         const pn = (mc.p_neither * 100).toFixed(1);
+        const rMult = Number(tp.target_r || 2);
+        const bePct = (100 / (1 + rMult)).toFixed(1);
+        const resTotal = mc.p_target + mc.p_stop;
+        const winShare = resTotal > 0 ? ((mc.p_target / resTotal) * 100).toFixed(1) : '0.0';
+        const hasEdge = Number(winShare) >= Number(bePct) && mc.avg_R > 0;
+        tmHead = `
+          <div class="badges">
+            ${tp.symbol ? `<span class="pill blue mono">${esc(tp.symbol)}</span>` : ''}
+            <span class="pill ${hasEdge ? 'green' : 'amber'} mono">${hasEdge ? 'Positive Edge' : 'Below Breakeven'} (${winShare}% vs ${bePct}% min)</span>
+          </div>`;
         tmHtml = `
+          ${tp.symbol ? `<div class="sub mono" style="margin-bottom:8px">Plan: <strong>${esc(tp.symbol)}</strong> · Entry ${inr(tp.entry)} · Stop ${inr(tp.stop)} · Target ${inr(tp.target)} (${esc(rMult)}R)</div>` : ''}
           <p style="margin:0 0 8px; font-weight:600">${esc(tm.verdict)}</p>
           <div class="bar" aria-label="Target vs Stop vs Neither probabilities">
             <div class="bar-t" style="width:${pt}%"></div>
@@ -401,10 +414,10 @@
             <div class="bar-n" style="width:${pn}%"></div>
           </div>
           <dl class="kv">
-            <dt>Target First</dt><dd class="mono" style="color:var(--green)">${pt}%</dd>
+            <dt>Target First (Resolved: ${winShare}% vs ${bePct}% breakeven)</dt><dd class="mono" style="color:var(--green)">${pt}%</dd>
             <dt>Stop First</dt><dd class="mono" style="color:var(--red)">${ps}%</dd>
             <dt>Neither by ${esc(mc.until)} IST</dt><dd class="mono">${pn}%</dd>
-            <dt>Average R (${esc(mc.replays)} replays)</dt><dd class="mono">${mc.avg_R >= 0 ? '+' : ''}${esc(mc.avg_R)}R</dd>
+            <dt>Average R (${esc(mc.replays)} replays)</dt><dd class="mono" style="color:${mc.avg_R >= 0 ? 'var(--green)' : 'var(--red)'}">${mc.avg_R >= 0 ? '+' : ''}${esc(mc.avg_R)}R</dd>
             <dt>History (${esc((tm.history || {}).sessions || 0)} sessions)</dt><dd class="mono">${esc((tm.history || {}).triggered || 0)} trades</dd>
           </dl>`;
       }
@@ -412,7 +425,7 @@
       return `<div class="grid">
         <section class="card col-7"><div class="card-head"><h2 class="card-title">Scanner Watchlist</h2><span class="mono sub">${esc(wl.as_of || '')}</span></div>${wlHtml}</section>
         <section class="card col-5"><div class="card-head"><h2 class="card-title">Active Plan &amp; Exit</h2></div>${planHtml}</section>
-        <section class="card col-12"><div class="card-head"><h2 class="card-title">Time Machine Simulation</h2></div>${tmHtml}</section>
+        <section class="card col-12"><div class="card-head"><h2 class="card-title">Time Machine Simulation</h2>${tmHead}</div>${tmHtml}</section>
       </div>`;
     }
 
