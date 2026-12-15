@@ -120,7 +120,7 @@ def monitor_mock_exits(trader_dir=TRADER, now_text=None, quotes=None):
         if "SSL_CERT_FILE" not in os.environ and os.path.exists("/etc/ssl/cert.pem"):
             os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
         syms = [str(p.get("ticker") or p.get("symbol") or "").upper() for p in positions]
-        quotes, _ = alerts.fetch_quotes(syms, source="yahoo", pause=0.3)
+        quotes, _ = alerts.get_quotes(syms, source="yahoo", pause=0.3)
     exited = []
     for p in list(positions):
         sym = str(p.get("ticker") or p.get("symbol") or "").upper()
