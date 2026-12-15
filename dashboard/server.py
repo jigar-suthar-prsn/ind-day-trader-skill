@@ -365,6 +365,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             code, res = fetch_universe_feed(uni)
             self._send_json(code, res)
             return
+        if path == "/api/positions/feed":
+            now_ist = (datetime.datetime.now(datetime.timezone.utc) + IST_OFFSET).strftime("%Y-%m-%d %H:%M:%S IST")
+            pf = _enrich_positions(_read_json("portfolio.json"), _load_alerts_mod())
+            self._send_json(200, {"portfolio": pf, "fetched_at_ist": now_ist})
+            return
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self):

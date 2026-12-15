@@ -225,6 +225,7 @@
     let FEED_ONLY_HITS = true;
     let FEED_LOADING = false;
     let FEED_AUTO = true;
+    let POS_LOADING = false;
 
     const inr = (n) => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -362,6 +363,20 @@
       }
     }
 
+    async function loadPositionsFeed() {
+      POS_LOADING = true;
+      if (TAB === 'orders') renderTab();
+      try {
+        const res = await fetch('/api/positions/feed');
+        const data = await res.json();
+        if (data.portfolio) STATE.portfolio = data.portfolio;
+        if (data.fetched_at_ist) showToast(`Updated open positions at ${data.fetched_at_ist}`);
+      } finally {
+        POS_LOADING = false;
+        if (TAB === 'orders') renderTab();
+      }
+    }
+
     function renderTab() {
       const root = document.getElementById('tab-content');
       if (TAB === 'overview') root.innerHTML = renderOverview();
@@ -465,6 +480,7 @@
             <div class="badges">
               <span class="mono sub">${positions.length} active</span>
               ${hasLive ? `<span class="pill ${openPnl >= 0 ? 'green' : 'red'} mono">Unrealized: ${openPnl >= 0 ? '+' : ''}${inr(openPnl)}</span>` : ''}
+              <button class="primary" onclick="loadPositionsFeed()" ${POS_LOADING || !positions.length ? 'disabled' : ''}>${POS_LOADING ? 'Fetching...' : 'Fetch Live Feed'}</button>
             </div>
           </div>
           ${positions.length ? `<div class="table-wrap"><table>
