@@ -562,7 +562,16 @@
         <span class="pill ${n.cls === 'hot' ? 'green' : n.cls === 'warn' ? 'amber' : 'blue'} mono">${esc(n.b)}</span>
       </div>`;
 
-      const pickList = hits.slice(0, 6).length ? hits.slice(0, 6) : positions.map(p => ({ symbol: p.ticker || p.symbol, price: p.current_price || p.avg_price, setups: ['open'] }));
+      const hitSyms = new Set(hits.map(h => h.symbol));
+      const openSyms = new Set(positions.map(p => p.ticker || p.symbol));
+      const pickMap = {};
+      hits.forEach(h => { pickMap[h.symbol] = h; });
+      positions.forEach(p => {
+        const s = p.ticker || p.symbol;
+        if (!pickMap[s]) pickMap[s] = { symbol: s, price: p.current_price || p.avg_price, setups: ['open'] };
+      });
+      const topPicks = Object.values(pickMap);
+      const otherSyms = (STATE.universe_symbols || []).filter(s => !pickMap[s]);
       const selHit = hits.find(h => h.symbol === activeSym) || {};
       const orH = selHit.or_high ?? (plan.symbol === activeSym && plan.opening_range ? plan.opening_range.high : null);
       const orL = selHit.or_low ?? (plan.symbol === activeSym && plan.opening_range ? plan.opening_range.low : null);
@@ -574,20 +583,23 @@
       const losses = (STATE.paper_pnl || {}).losses || 0;
       const bestTrade = trades.length ? Math.max(...trades.map(t => Number(t.pnl || 0))) : 0;
 
+      const todayStr = (STATE.market || {}).date || '';
+      const todayBroker = broker.filter(b => !todayStr || b.date === todayStr || (b.at || '').startsWith(todayStr));
+      const todayRuns = runs.filter(r => !todayStr || (r.started_at || '').startsWith(todayStr));
       const feedEvents = [
-        ...broker.slice(-8).reverse().map((b, i) => ({
+        ...todayBroker.slice(-8).reverse().map(b => ({
           kind: b.side === 'buy' ? 'Bought' : 'Sold',
           cls: b.side === 'buy' ? 'green' : 'blue',
           title: b.plain,
           sub: b.at,
           runIdx: null,
         })),
-        ...runs.slice(0, 8).map((r, i) => ({
+        ...todayRuns.slice(0, 8).map(r => ({
           kind: r.job.toUpperCase(),
           cls: r.status === 'error' ? 'red' : 'amber',
           title: r.summary,
           sub: `${r.started_at.slice(11, 16)} IST · ${r.duration_s}s`,
-          runIdx: i,
+          runIdx: runs.indexOf(r),
         })),
       ].slice(0, 12);
 
@@ -642,13 +654,19 @@
         </section>
 
         <section class="card col-5">
-          <div class="card-head"><h2 class="card-title">Scanner &amp; Active Picks</h2><span class="mono sub">${pickList.length} shown</span></div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            ${pickList.length ? pickList.map(p => `
+          <div class="card-head"><h2 class="card-title">Scanner &amp; Nifty 50 Picks</h2><span class="mono sub">${topPicks.length} picks · ${topPicks.length + otherSyms.length} total</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:235px;overflow-y:auto;padding-right:4px">
+            ${topPicks.map(p => `
               <button class="pick-item ${p.symbol === activeSym ? 'active' : ''}" onclick="loadCandles('${esc(p.symbol)}')">
-                <span class="mono"><strong>${esc(p.symbol)}</strong> <span class="sub">${esc((p.setups || []).join(', '))}</span></span>
+                <span class="mono"><strong>${esc(p.symbol)}</strong> <span class="pill blue">${esc((p.setups || []).join(', '))}</span></span>
                 <span class="mono">${inr(p.price)}</span>
-              </button>`).join('') : `<div class="empty">No scanner picks yet.</div>`}
+              </button>`).join('')}
+            ${otherSyms.length ? `<div style="border-top:1px dashed var(--border);margin:6px 0 2px;padding-top:6px;font-size:0.74rem;color:var(--muted-fg)" class="mono">Other Nifty 50 (${otherSyms.length})</div>` : ''}
+            ${otherSyms.map(s => `
+              <button class="pick-item ${s === activeSym ? 'active' : ''}" onclick="loadCandles('${esc(s)}')">
+                <span class="mono">${esc(s)}</span>
+                <span class="sub mono">Chart</span>
+              </button>`).join('')}
           </div>
         </section>
 
@@ -683,7 +701,7 @@
         </section>
 
         <section class="card col-4">
-          <div class="card-head"><h2 class="card-title">Live Feed</h2><span class="mono sub">${broker.length} fills · ${runs.length} runs</span></div>
+          <div class="card-head"><h2 class="card-title">Live Feed (Today)</h2><span class="mono sub">${todayBroker.length} fills · ${todayRuns.length} runs</span></div>
           ${feedEvents.length ? feedEvents.map(ev => `
             <div class="feed-row">
               <div>

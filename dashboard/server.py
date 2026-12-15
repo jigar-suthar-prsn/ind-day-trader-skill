@@ -250,6 +250,7 @@ def collect_state():
         "news": _read_json(os.path.join("state", "news.json")),
         "learning": _read_json(os.path.join("state", "learning.json")),
         "universes": _list_universes(),
+        "universe_symbols": [s for s, _ in _read_universe(os.path.join(ROOT, "trader-scanner", "nifty50.txt"))],
         "automation": {
             "runs": runs_doc.get("runs") or [],
             "runner_state": _read_json(os.path.join("state", "runner.json")) or {},
