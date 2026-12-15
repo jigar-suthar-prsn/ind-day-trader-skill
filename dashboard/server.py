@@ -22,6 +22,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DASH_DIR = os.path.dirname(os.path.abspath(__file__))
 TRADER_DIR = os.path.join(ROOT, "trader")
 IST_OFFSET = datetime.timedelta(hours=5, minutes=30)
+sys.path.insert(0, DASH_DIR)
+import history
 
 
 def _load_alerts_mod():
@@ -224,35 +226,50 @@ def _enrich_positions(pf, alerts_mod):
     return out
 
 
-def collect_state():
-    """Aggregate all trader/ JSON artifacts and NSE clock into one API payload."""
+def collect_state(selected_date=None):
+    """Aggregate consolidated + day-wise trader/ JSON artifacts and NSE clock."""
     alerts_mod = _load_alerts_mod()
     now_utc = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0, tzinfo=None)
     now_ist = now_utc + IST_OFFSET
+    today = now_ist.date().isoformat()
+    day = selected_date or today
+    is_hist = bool(selected_date and selected_date != today)
     cfg = _read_json("config.json")
     runs_doc = _read_json(os.path.join("state", "runs.json")) or {}
+    pnl_total = _read_json(os.path.join("state", "paper_pnl.json")) or {}
+    hist = history.load_day_data(TRADER_DIR, day) if is_hist else {}
+    day_dir = os.path.join(TRADER_DIR, "history", day)
+    day_plans = _read_json(os.path.join("history", day, "plans.json")) or []
+    day_tms = _read_json(os.path.join("history", day, "timemachines.json")) or []
     return {
         "generated_at_ist": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
+        "selected_date": day,
+        "today": today,
+        "is_historical": is_hist,
+        "available_dates": history.list_days(TRADER_DIR),
         "market": alerts_mod.market_status(now_utc),
         "trial": _trial_progress(cfg, now_ist),
         "config": cfg,
         "portfolio": _enrich_positions(_read_json("portfolio.json"), alerts_mod),
-        "watchlist": _read_json("watchlist.json"),
-        "entry": _read_json("entry.json"),
-        "plan": _read_json("plan.json"),
-        "timemachine": _read_json("timemachine.json"),
-        "orders": _read_json("orders.json"),
-        "alerts": _read_json("alerts.json"),
-        "risk": _read_json(os.path.join("state", "risk.json")),
-        "broker": _read_json(os.path.join("state", "broker.json")),
-        "paper_pnl": _read_json(os.path.join("state", "paper_pnl.json")),
+        "watchlist": hist.get("watchlist") if is_hist else _read_json("watchlist.json"),
+        "entry": hist.get("entry") if is_hist else _read_json("entry.json"),
+        "plan": hist.get("plan") if is_hist else _read_json("plan.json"),
+        "day_plans": hist.get("day_plans", day_plans),
+        "timemachine": hist.get("timemachine") if is_hist else _read_json("timemachine.json"),
+        "day_timemachines": hist.get("day_timemachines", day_tms),
+        "orders": hist.get("orders") if is_hist else _read_json("orders.json"),
+        "alerts": hist.get("alerts") if is_hist else _read_json("alerts.json"),
+        "risk": hist.get("risk") if is_hist else _read_json(os.path.join("state", "risk.json")),
+        "broker": hist.get("broker") if is_hist else _read_json(os.path.join("state", "broker.json")),
+        "paper_pnl": hist.get("paper_pnl_day") if is_hist else pnl_total,
+        "paper_pnl_total": pnl_total,
         "alerts_state": _read_json(os.path.join("state", "alerts.json")),
-        "news": _read_json(os.path.join("state", "news.json")),
+        "news": hist.get("news") if is_hist else _read_json(os.path.join("state", "news.json")),
         "learning": _read_json(os.path.join("state", "learning.json")),
         "universes": _list_universes(),
         "universe_symbols": [s for s, _ in _read_universe(os.path.join(ROOT, "trader-scanner", "nifty50.txt"))],
         "automation": {
-            "runs": runs_doc.get("runs") or [],
+            "runs": hist.get("runs") if is_hist else (runs_doc.get("runs") or []),
             "runner_state": _read_json(os.path.join("state", "runner.json")) or {},
             "runner_log": _tail_log(os.path.join("state", "runner.log")),
             "dashboard_log": _tail_log(os.path.join("state", "dashboard.log")),
@@ -392,7 +409,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if path == "/api/state":
-            self._send_json(200, collect_state())
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            dt = (qs.get("date") or [None])[0]
+            self._send_json(200, collect_state(dt))
             return
         if path == "/api/feed":
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}

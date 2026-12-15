@@ -253,6 +253,7 @@
         <span class="btn-sep" aria-hidden="true"></span>
         <button class="ghost" onclick="postAction('/api/seed-mock')" title="Populate sample Nifty 50 mock data">Mock Preview</button>
         <button class="ghost" onclick="postAction('/api/clear-mock')" title="Clear generated mock state">Clear</button>
+        <select id="date-select" class="search" style="min-width:140px" aria-label="Select trading day" onchange="selectDate(this.value)"></select>
         <button class="ghost" onclick="toggleTheme()" id="btn-theme" title="Switch Light/Dark theme">Light UI</button>
         <button onclick="loadState()">Refresh</button>
       </div>
@@ -294,6 +295,7 @@
     let FEED_AUTO = true;
     let POS_LOADING = false;
     let POS_AUTO = true;
+    let SELECTED_DATE = '';
     let CANDLE_SYM = null;
     let CANDLES = null;
     let CANDLE_LOADING = false;
@@ -317,8 +319,14 @@
       el.classList.add('show');
     }
 
+    async function selectDate(d) {
+      SELECTED_DATE = d || '';
+      await loadState();
+    }
+
     async function loadState() {
-      const res = await fetch('/api/state');
+      const q = SELECTED_DATE ? '?date=' + encodeURIComponent(SELECTED_DATE) : '';
+      const res = await fetch('/api/state' + q);
       STATE = await res.json();
       render();
     }
@@ -384,9 +392,16 @@
       document.getElementById('clock-line').textContent =
         `${m.now_ist || STATE.generated_at_ist} IST · ${m.weekday || ''} · ${m.reason || ''}`;
 
+      const ds = document.getElementById('date-select');
+      if (ds) {
+        const cur = STATE.selected_date || STATE.today || '';
+        const dates = STATE.available_dates || (cur ? [cur] : []);
+        ds.innerHTML = dates.map(d => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${d === STATE.today ? 'Today (' + esc(d) + ')' : esc(d)}</option>`).join('');
+      }
       document.getElementById('header-badges').innerHTML = `
         <span class="pill ${m.open ? 'green' : 'red'}"><i class="dot"></i>NSE ${m.open ? 'OPEN' : 'CLOSED'}</span>
         <span class="pill blue mono">Day ${esc(tr.current_day)}/${esc(tr.days)} Mock</span>
+        ${STATE.is_historical ? `<span class="pill amber mono">History: ${esc(STATE.selected_date)}</span>` : ''}
         <span class="pill ${runnerOk ? 'green' : 'amber'}"><i class="dot"></i>LaunchAgent ${runnerOk ? 'ON' : 'OFF'}</span>
       `;
 
@@ -559,7 +574,11 @@
       const rules = (STATE.alerts || {}).rules || [];
       const rung = ((STATE.alerts_state || {}).rung) || {};
       const runs = ((STATE.automation || {}).runs) || [];
-      const trades = (STATE.paper_pnl || {}).trades || [];
+      const totalPnlDoc = STATE.paper_pnl_total || STATE.paper_pnl || {};
+      const trades = totalPnlDoc.trades || [];
+      const realPnl = Number(totalPnlDoc.realized_pnl || 0);
+      const wins = totalPnlDoc.wins || 0;
+      const losses = totalPnlDoc.losses || 0;
       const broker = (STATE.broker || {}).orders || [];
       const newsItems = (STATE.news || {}).latest_items || [];
       const lastRun = runs[0];
@@ -598,10 +617,6 @@
       const orL = selHit.or_low ?? (plan.symbol === activeSym && plan.opening_range ? plan.opening_range.low : null);
       const curPx = (CANDLES && CANDLES.symbol === activeSym && CANDLES.price) || selHit.price;
       const curPct = (CANDLES && CANDLES.symbol === activeSym && CANDLES.pct != null) ? CANDLES.pct : null;
-
-      const realPnl = Number((STATE.paper_pnl || {}).realized_pnl || 0);
-      const wins = (STATE.paper_pnl || {}).wins || 0;
-      const losses = (STATE.paper_pnl || {}).losses || 0;
       const bestTrade = trades.length ? Math.max(...trades.map(t => Number(t.pnl || 0))) : 0;
 
       const todayStr = (STATE.market || {}).date || '';

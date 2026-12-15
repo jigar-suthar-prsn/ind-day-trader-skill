@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import learner
+import history
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRADER = os.path.join(ROOT, "trader")
@@ -96,6 +97,7 @@ def run_daily(now_ist=None, slot=None):
         status, summary = "error", str(exc)
         buf.append(f"[error] {exc}")
     _record_run("daily", slot or started.date().isoformat(), started, status, summary, buf)
+    history.snapshot_day(TRADER, started.date().isoformat())
 
 
 def run_orb(now_ist=None, slot=None):
@@ -108,6 +110,7 @@ def run_orb(now_ist=None, slot=None):
         if res.returncode != 0:
             summary = "No ORB breakouts"
             _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, summary, buf)
+    history.snapshot_day(TRADER, today)
             return
         wl = _read_json(os.path.join(TRADER, "watchlist.json"), {})
         skip = _traded_today(today)
@@ -163,6 +166,7 @@ def run_orb(now_ist=None, slot=None):
         status, summary = "error", str(exc)
         buf.append(f"[error] {exc}")
     _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, summary, buf)
+    history.snapshot_day(TRADER, today)
 
 
 def run_monitor(now_ist=None, slot=None):
@@ -188,6 +192,7 @@ def run_monitor(now_ist=None, slot=None):
         status, summary = "error", str(exc)
         buf.append(f"[error] {exc}")
     _record_run("monitor", slot or started.strftime("%Y-%m-%d %H:%M"), started, status, summary, buf)
+    history.snapshot_day(TRADER, started.date().isoformat())
 
 
 def tick(now_ist=None):
