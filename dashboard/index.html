@@ -585,23 +585,12 @@
 
       const todayStr = (STATE.market || {}).date || '';
       const todayBroker = broker.filter(b => !todayStr || b.date === todayStr || (b.at || '').startsWith(todayStr));
-      const todayRuns = runs.filter(r => r.job !== 'monitor' && (!todayStr || (r.started_at || '').startsWith(todayStr)));
-      const feedEvents = [
-        ...todayBroker.slice(-8).reverse().map(b => ({
-          kind: b.side === 'buy' ? 'Bought' : 'Sold',
-          cls: b.side === 'buy' ? 'green' : 'blue',
-          title: b.plain,
-          sub: b.at,
-          runIdx: null,
-        })),
-        ...todayRuns.slice(0, 8).map(r => ({
-          kind: r.job.toUpperCase(),
-          cls: r.status === 'error' ? 'red' : 'amber',
-          title: r.summary,
-          sub: `${r.started_at.slice(11, 16)} IST · ${r.duration_s}s`,
-          runIdx: runs.indexOf(r),
-        })),
-      ].slice(0, 12);
+      const feedEvents = todayBroker.slice(-12).reverse().map(b => ({
+        kind: b.side === 'buy' ? 'Bought' : 'Sold',
+        cls: b.side === 'buy' ? 'green' : 'blue',
+        title: b.plain,
+        sub: b.at,
+      }));
 
       return `<div class="grid">
         <section class="card col-12">
@@ -701,7 +690,7 @@
         </section>
 
         <section class="card col-4">
-          <div class="card-head"><h2 class="card-title">Live Feed (Today)</h2><span class="mono sub">${todayBroker.length} fills · ${todayRuns.length} runs</span></div>
+          <div class="card-head"><h2 class="card-title">Live Feed (Today)</h2><span class="mono sub">${todayBroker.length} fills</span></div>
           ${feedEvents.length ? feedEvents.map(ev => `
             <div class="feed-row">
               <div>
@@ -709,8 +698,7 @@
                 <span class="mono" style="margin-left:6px">${esc(ev.title)}</span>
                 <div class="sub mono">${esc(ev.sub)}</div>
               </div>
-              ${ev.runIdx !== null ? `<button class="chip" onclick="openRunModal(${ev.runIdx})">Log</button>` : ''}
-            </div>`).join('') : `<div class="empty">No fills or runs yet.</div>`}
+            </div>`).join('') : `<div class="empty">No bought/sold fills today.</div>`}
         </section>
       </div>`;
     }
