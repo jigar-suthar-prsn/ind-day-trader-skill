@@ -10,6 +10,7 @@ import datetime
 import http.server
 import importlib.util
 import json
+import mimetypes
 import os
 import ssl
 import subprocess
@@ -20,6 +21,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DASH_DIR = os.path.dirname(os.path.abspath(__file__))
+DIST_DIR = os.path.join(DASH_DIR, "dist")
 TRADER_DIR = os.path.join(ROOT, "trader")
 IST_OFFSET = datetime.timedelta(hours=5, minutes=30)
 sys.path.insert(0, DASH_DIR)
@@ -396,16 +398,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self._send_json(200, {"ok": True})
 
+    def _send_file(self, file_path):
+        ctype, _ = mimetypes.guess_type(file_path)
+        if not ctype:
+            ctype = "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+            ctype = f"{ctype}; charset=utf-8"
+        with open(file_path, "rb") as fh:
+            body = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/" or path == "/index.html":
-            with open(os.path.join(DASH_DIR, "index.html"), "rb") as fh:
-                body = fh.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_file(os.path.join(DIST_DIR, "index.html"))
+            return
+        if path.startswith("/assets/"):
+            rel = path.lstrip("/")
+            full = os.path.realpath(os.path.join(DIST_DIR, rel))
+            if full.startswith(os.path.realpath(DIST_DIR) + os.sep) and os.path.isfile(full):
+                self._send_file(full)
+                return
+            self._send_json(404, {"error": "not found"})
             return
         if path == "/api/state":
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
