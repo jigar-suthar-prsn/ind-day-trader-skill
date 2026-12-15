@@ -226,6 +226,7 @@
     let FEED_LOADING = false;
     let FEED_AUTO = true;
     let POS_LOADING = false;
+    let POS_AUTO = true;
 
     const inr = (n) => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -481,6 +482,7 @@
               <span class="mono sub">${positions.length} active</span>
               ${hasLive ? `<span class="pill ${openPnl >= 0 ? 'green' : 'red'} mono">Unrealized: ${openPnl >= 0 ? '+' : ''}${inr(openPnl)}</span>` : ''}
               <button class="primary" onclick="loadPositionsFeed()" ${POS_LOADING || !positions.length ? 'disabled' : ''}>${POS_LOADING ? 'Fetching...' : 'Fetch Live Feed'}</button>
+              <button class="chip ${POS_AUTO ? 'active' : ''}" onclick="POS_AUTO=!POS_AUTO;renderTab()" title="Auto-refresh every 30s">Auto 30s: ${POS_AUTO ? 'ON' : 'OFF'}</button>
             </div>
           </div>
           ${positions.length ? `<div class="table-wrap"><table>
@@ -755,6 +757,7 @@
     setInterval(() => {
       if (document.hidden) return;
       if (TAB === 'feed' && FEED_AUTO && !FEED_LOADING) loadFeed(FEED_UNIVERSE);
+      if (TAB === 'orders' && POS_AUTO && !POS_LOADING && ((STATE && STATE.portfolio && STATE.portfolio.positions) || []).length) loadPositionsFeed();
     }, 30000);
   </script>
 </body>
