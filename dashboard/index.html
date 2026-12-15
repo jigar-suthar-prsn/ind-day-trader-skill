@@ -162,6 +162,57 @@
     }
     dialog#log-modal::backdrop { background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px); }
     dialog#log-modal pre.logbox { max-height: 60vh; }
+    body.light {
+      --bg: #F4F5F2; --card: #FFFFFF; --muted: #ECEEE9; --border: #D6D9D2;
+      --fg: #111827; --muted-fg: #6B7280;
+      --green: #16A34A; --green-dim: rgba(22, 163, 74, 0.12);
+      --red: #DC2626; --red-dim: rgba(220, 38, 38, 0.12);
+      --amber: #D97706; --amber-dim: rgba(217, 119, 6, 0.12);
+      --blue: #0284C7; --blue-dim: rgba(2, 132, 199, 0.12);
+      background: var(--bg);
+    }
+    body.light pre.logbox { background: #F8FAFC; color: #1E293B; }
+    .hub {
+      display: grid; grid-template-columns: 270px 1fr 270px; gap: 14px; align-items: center;
+      position: relative; padding: 8px 0;
+    }
+    @media (max-width: 1020px) { .hub { grid-template-columns: 1fr; } .hub-center { order: -1; } }
+    .hub-col { display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 2; }
+    .agent-node {
+      background: var(--muted); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      transition: border-color 150ms, transform 150ms;
+    }
+    .agent-node.hot { border-color: var(--green); box-shadow: 0 0 0 1px var(--green-dim); }
+    .agent-node.warn { border-color: var(--amber); }
+    .agent-title { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+    .agent-sub { font-size: 0.75rem; color: var(--muted-fg); margin-top: 2px; }
+    .hub-center {
+      position: relative; min-height: 290px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+    }
+    .radar-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .radar-core {
+      position: relative; z-index: 2; width: 92px; height: 92px; border-radius: 50%;
+      background: var(--card); border: 2px solid var(--green);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 0 28px var(--green-dim);
+    }
+    @keyframes pulseRing { 0% { transform: scale(0.95); opacity: 0.75; } 100% { transform: scale(1.65); opacity: 0; } }
+    .radar-pulse {
+      position: absolute; width: 92px; height: 92px; border-radius: 50%;
+      border: 1.5px solid var(--green); animation: pulseRing 2.6s ease-out infinite;
+    }
+    .pick-item {
+      width: 100%; justify-content: space-between; text-align: left;
+      background: var(--muted); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+    }
+    .pick-item.active { border-color: var(--green); background: var(--green-dim); }
+    .feed-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 0; border-bottom: 1px solid rgba(51,65,85,0.35); font-size: 0.82rem;
+    }
+    .feed-row:last-child { border-bottom: none; }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }
     }
@@ -187,6 +238,7 @@
         <span class="btn-sep" aria-hidden="true"></span>
         <button class="ghost" onclick="postAction('/api/seed-mock')" title="Populate sample Nifty 50 mock data">Mock Preview</button>
         <button class="ghost" onclick="postAction('/api/clear-mock')" title="Clear generated mock state">Clear</button>
+        <button class="ghost" onclick="toggleTheme()" id="btn-theme" title="Switch Light/Dark theme">Light UI</button>
         <button onclick="loadState()">Refresh</button>
       </div>
     </header>
@@ -216,7 +268,7 @@
 
   <script>
     let STATE = null;
-    let TAB = 'overview';
+    let TAB = 'desk';
     let LOG_FILTER = 'all';
     let NEWS_QUERY = '';
     let FEED = null;
@@ -227,6 +279,19 @@
     let FEED_AUTO = true;
     let POS_LOADING = false;
     let POS_AUTO = true;
+    let CANDLE_SYM = null;
+    let CANDLES = null;
+    let CANDLE_LOADING = false;
+    let THEME = localStorage.getItem('nse_theme') || 'dark';
+    if (THEME === 'light') document.body.classList.add('light');
+
+    function toggleTheme() {
+      THEME = THEME === 'dark' ? 'light' : 'dark';
+      document.body.classList.toggle('light', THEME === 'light');
+      localStorage.setItem('nse_theme', THEME);
+      const b = document.getElementById('btn-theme');
+      if (b) b.textContent = THEME === 'light' ? 'Dark UI' : 'Light UI';
+    }
 
     const inr = (n) => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -277,6 +342,7 @@
       const errCount = runs.filter(r => r.status === 'error').length;
       const totalUni = ((STATE.universes || [])[0] || {}).count || 0;
       const items = [
+        { id: 'desk', label: 'Agent Desk', cnt: runs.length },
         { id: 'overview', label: 'Overview', cnt: ((STATE.watchlist || {}).hits || []).length },
         { id: 'feed', label: 'Live Feed', cnt: FEED ? FEED.live_count : totalUni },
         { id: 'orders', label: 'Orders & Risk', cnt: ((STATE.portfolio || {}).positions || []).length + ((STATE.orders || {}).orders || []).length },
@@ -366,7 +432,7 @@
 
     async function loadPositionsFeed() {
       POS_LOADING = true;
-      if (TAB === 'orders') renderTab();
+      if (TAB === 'orders' || TAB === 'desk') renderTab();
       try {
         const res = await fetch('/api/positions/feed');
         const data = await res.json();
@@ -374,13 +440,34 @@
         if (data.fetched_at_ist) showToast(`Updated open positions at ${data.fetched_at_ist}`);
       } finally {
         POS_LOADING = false;
-        if (TAB === 'orders') renderTab();
+        if (TAB === 'orders' || TAB === 'desk') renderTab();
+      }
+    }
+
+    async function loadCandles(sym) {
+      if (!sym) return;
+      CANDLE_SYM = sym;
+      CANDLE_LOADING = true;
+      if (TAB === 'desk') renderTab();
+      try {
+        const res = await fetch('/api/candles?symbol=' + encodeURIComponent(sym));
+        CANDLES = await res.json();
+      } finally {
+        CANDLE_LOADING = false;
+        if (TAB === 'desk') renderTab();
       }
     }
 
     function renderTab() {
       const root = document.getElementById('tab-content');
-      if (TAB === 'overview') root.innerHTML = renderOverview();
+      if (TAB === 'desk') {
+        const picks = ((STATE.watchlist || {}).hits || []).map(h => h.symbol)
+          .concat(((STATE.portfolio || {}).positions || []).map(p => p.ticker || p.symbol));
+        const defSym = CANDLE_SYM || picks[0] || ((STATE.plan || {}).symbol) || 'RELIANCE.NS';
+        if ((!CANDLES || CANDLES.symbol !== defSym) && !CANDLE_LOADING) loadCandles(defSym);
+        root.innerHTML = renderDesk(defSym);
+      }
+      else if (TAB === 'overview') root.innerHTML = renderOverview();
       else if (TAB === 'feed') {
         if (!FEED && !FEED_LOADING) loadFeed(FEED_UNIVERSE);
         root.innerHTML = renderFeed();
@@ -389,6 +476,225 @@
       else if (TAB === 'alerts') root.innerHTML = renderAlerts();
       else if (TAB === 'logs') root.innerHTML = renderLogs();
       else root.innerHTML = renderConfig();
+    }
+
+    function _candleSvg(bars, orHigh, orLow) {
+      if (!bars || !bars.length) return `<div class="empty">${CANDLE_LOADING ? 'Loading 5m candles...' : 'No intraday 5m bars yet.'}</div>`;
+      const W = 720, H = 200, pad = 28;
+      let lo = Math.min(...bars.map(b => b.l), orLow ?? Infinity);
+      let hi = Math.max(...bars.map(b => b.h), orHigh ?? -Infinity);
+      if (hi <= lo) hi = lo + 1;
+      const y = (v) => pad + ((hi - v) / (hi - lo)) * (H - pad * 2);
+      const step = (W - 24) / bars.length;
+      const cw = Math.max(3, Math.min(10, step * 0.62));
+      const candles = bars.map((b, i) => {
+        const x = 12 + i * step + step / 2;
+        const up = b.c >= b.o;
+        const col = up ? 'var(--green)' : 'var(--red)';
+        const top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c));
+        return `<line x1="${x.toFixed(1)}" y1="${y(b.h).toFixed(1)}" x2="${x.toFixed(1)}" y2="${y(b.l).toFixed(1)}" stroke="${col}" stroke-width="1.3"/>`
+          + `<rect x="${(x - cw/2).toFixed(1)}" y="${top.toFixed(1)}" width="${cw.toFixed(1)}" height="${Math.max(2, bot - top).toFixed(1)}" fill="${col}" rx="1"/>`;
+      }).join('');
+      const orLines = (orHigh != null && orLow != null)
+        ? `<line x1="10" y1="${y(orHigh).toFixed(1)}" x2="${W-10}" y2="${y(orHigh).toFixed(1)}" stroke="var(--amber)" stroke-dasharray="4 3" stroke-width="1.2"/>`
+          + `<line x1="10" y1="${y(orLow).toFixed(1)}" x2="${W-10}" y2="${y(orLow).toFixed(1)}" stroke="var(--blue)" stroke-dasharray="4 3" stroke-width="1.2"/>`
+        : '';
+      return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:200px;display:block" aria-label="5m candlestick chart">
+        ${orLines}${candles}
+        <text x="10" y="16" fill="var(--muted-fg)" font-size="11" class="mono">H ${inr(hi)} · L ${inr(lo)} (${bars[0].t}–${bars[bars.length-1].t} IST)</text>
+      </svg>`;
+    }
+
+    function _equitySvg(trades) {
+      let cur = 0;
+      const pts = [0];
+      (trades || []).forEach(t => { cur += Number(t.pnl || 0); pts.push(cur); });
+      const W = 320, H = 110, pad = 12;
+      const lo = Math.min(...pts, 0), hi = Math.max(...pts, 100);
+      const span = Math.max(1, hi - lo);
+      const coords = pts.map((v, i) => {
+        const x = pad + (i / Math.max(1, pts.length - 1)) * (W - pad * 2);
+        const y = H - pad - ((v - lo) / span) * (H - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const col = cur >= 0 ? 'var(--green)' : 'var(--red)';
+      return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:110px;display:block">
+        <polyline fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${coords}"/>
+      </svg>`;
+    }
+
+    function renderDesk(activeSym) {
+      const wl = STATE.watchlist || {};
+      const hits = wl.hits || [];
+      const entry = STATE.entry || {};
+      const plan = STATE.plan || {};
+      const tm = STATE.timemachine || {};
+      const lr = STATE.learning || {};
+      const pf = STATE.portfolio || {};
+      const positions = pf.positions || [];
+      const cfg = STATE.config || {};
+      const risk = STATE.risk || {};
+      const rRes = risk.results || [];
+      const rules = (STATE.alerts || {}).rules || [];
+      const rung = ((STATE.alerts_state || {}).rung) || {};
+      const runs = ((STATE.automation || {}).runs) || [];
+      const trades = (STATE.paper_pnl || {}).trades || [];
+      const broker = (STATE.broker || {}).orders || [];
+      const newsItems = (STATE.news || {}).latest_items || [];
+      const lastRun = runs[0];
+
+      const leftNodes = [
+        { t: 'DAILY SCAN', s: `${hits.length} setup(s) · ${wl.mode || 'idle'}`, b: wl.mode === 'daily' ? 'ACTIVE' : 'READY', cls: hits.length ? 'hot' : '' },
+        { t: 'ORB 15M SCAN', s: `51 stocks · 09:15–09:30 range`, b: wl.mode === 'orb' ? `${hits.length} HITS` : 'WATCH', cls: wl.mode === 'orb' && hits.length ? 'hot' : '' },
+        { t: 'NEWS MONITOR', s: `${newsItems.length} headlines / NSE filings`, b: newsItems.length ? 'LIVE' : 'IDLE', cls: '' },
+        { t: 'ENTRY TIMER', s: entry.symbol ? `${entry.symbol} · ${entry.status}` : 'Waiting trigger bar', b: entry.status === 'triggered' ? 'TRIG' : 'WAIT', cls: entry.status === 'triggered' ? 'hot' : '' },
+        { t: 'ADAPTIVE LEARNER', s: lr.reason || 'Normal sizing (100%)', b: `${Math.round((lr.risk_multiplier || 1) * 100)}%`, cls: (lr.risk_multiplier || 1) < 1 ? 'warn' : '' },
+      ];
+      const rightNodes = [
+        { t: 'TIME MACHINE', s: tm.mc ? `${(tm.plan || {}).symbol || ''} · ${(tm.mc.p_target * 100).toFixed(0)}% vs ${(tm.mc.p_stop * 100).toFixed(0)}%` : '10,000 replays', b: tm.mc ? `${tm.mc.avg_R >= 0 ? '+' : ''}${tm.mc.avg_R}R` : 'IDLE', cls: tm.mc && tm.mc.avg_R > 0 ? 'hot' : '' },
+        { t: 'SIZER', s: `Max loss ${inr(cfg.max_loss_per_trade_usd)} · Cap ${cfg.max_position_pct || 75}%`, b: `${((STATE.orders || {}).orders || []).length} ORD`, cls: '' },
+        { t: 'RISK GUARD', s: rRes[0] ? `${rRes[0].symbol} · ${rRes[0].verdict}` : 'Daily loss & window check', b: rRes[0] ? rRes[0].verdict : 'ARMED', cls: rRes[0] && rRes[0].verdict === 'PASS' ? 'hot' : (rRes[0] ? 'warn' : '') },
+        { t: 'TAKE PROFIT / ALERTS', s: `${Object.keys(rung).length} rung · ${rules.length} armed`, b: Object.keys(rung).length ? 'RUNG' : 'ARMED', cls: Object.keys(rung).length ? 'hot' : '' },
+        { t: 'STOP & 15:15 GUARD', s: `Every 5m · flat by ${cfg.flat_by || '15:15'} IST`, b: `${positions.length} OPEN`, cls: positions.length ? 'hot' : '' },
+      ];
+      const renderNode = (n) => `<div class="agent-node ${n.cls}">
+        <div><div class="agent-title">${esc(n.t)}</div><div class="agent-sub mono">${esc(n.s)}</div></div>
+        <span class="pill ${n.cls === 'hot' ? 'green' : n.cls === 'warn' ? 'amber' : 'blue'} mono">${esc(n.b)}</span>
+      </div>`;
+
+      const pickList = hits.slice(0, 6).length ? hits.slice(0, 6) : positions.map(p => ({ symbol: p.ticker || p.symbol, price: p.current_price || p.avg_price, setups: ['open'] }));
+      const selHit = hits.find(h => h.symbol === activeSym) || {};
+      const orH = selHit.or_high ?? (plan.symbol === activeSym && plan.opening_range ? plan.opening_range.high : null);
+      const orL = selHit.or_low ?? (plan.symbol === activeSym && plan.opening_range ? plan.opening_range.low : null);
+      const curPx = (CANDLES && CANDLES.symbol === activeSym && CANDLES.price) || selHit.price;
+      const curPct = (CANDLES && CANDLES.symbol === activeSym && CANDLES.pct != null) ? CANDLES.pct : null;
+
+      const realPnl = Number((STATE.paper_pnl || {}).realized_pnl || 0);
+      const wins = (STATE.paper_pnl || {}).wins || 0;
+      const losses = (STATE.paper_pnl || {}).losses || 0;
+      const bestTrade = trades.length ? Math.max(...trades.map(t => Number(t.pnl || 0))) : 0;
+
+      const feedEvents = [
+        ...broker.slice(-8).reverse().map((b, i) => ({
+          kind: b.side === 'buy' ? 'Bought' : 'Sold',
+          cls: b.side === 'buy' ? 'green' : 'blue',
+          title: b.plain,
+          sub: b.at,
+          runIdx: null,
+        })),
+        ...runs.slice(0, 8).map((r, i) => ({
+          kind: r.job.toUpperCase(),
+          cls: r.status === 'error' ? 'red' : 'amber',
+          title: r.summary,
+          sub: `${r.started_at.slice(11, 16)} IST · ${r.duration_s}s`,
+          runIdx: i,
+        })),
+      ].slice(0, 12);
+
+      return `<div class="grid">
+        <section class="card col-12">
+          <div class="card-head">
+            <h2 class="card-title">10 Agents · Live Signals</h2>
+            <span class="pill green mono">${runs.length ? 'PIPELINE ACTIVE' : 'READY'}</span>
+          </div>
+          <div class="hub">
+            <div class="hub-col">${leftNodes.map(renderNode).join('')}</div>
+            <div class="hub-center">
+              <svg class="radar-svg" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">
+                <circle cx="200" cy="150" r="68" fill="none" stroke="var(--border)" stroke-dasharray="3 4"/>
+                <circle cx="200" cy="150" r="115" fill="none" stroke="var(--border)" stroke-opacity="0.55"/>
+                <path d="M 0 32 C 95 32, 115 150, 200 150" fill="none" stroke="var(--green)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 0 92 C 95 92, 120 150, 200 150" fill="none" stroke="var(--blue)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 0 150 L 200 150" fill="none" stroke="var(--border)" stroke-width="1.2"/>
+                <path d="M 0 208 C 95 208, 120 150, 200 150" fill="none" stroke="var(--green)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 0 268 C 95 268, 115 150, 200 150" fill="none" stroke="var(--amber)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 200 150 C 285 150, 305 32, 400 32" fill="none" stroke="var(--green)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 200 150 C 280 150, 305 92, 400 92" fill="none" stroke="var(--blue)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 200 150 L 400 150" fill="none" stroke="var(--green)" stroke-opacity="0.5" stroke-width="1.5"/>
+                <path d="M 200 150 C 280 150, 305 208, 400 208" fill="none" stroke="var(--amber)" stroke-opacity="0.45" stroke-width="1.5"/>
+                <path d="M 200 150 C 285 150, 305 268, 400 268" fill="none" stroke="var(--green)" stroke-opacity="0.45" stroke-width="1.5"/>
+              </svg>
+              <div class="radar-pulse" aria-hidden="true"></div>
+              <div class="radar-core">
+                <span class="mono" style="font-size:0.74rem;color:var(--muted-fg)">NSE DESK</span>
+                <strong class="mono" style="font-size:0.95rem">${positions.length} OPEN</strong>
+              </div>
+              <div class="pill ${lastRun && lastRun.status === 'error' ? 'red' : 'blue'} mono" style="margin-top:16px;position:relative;z-index:2">
+                ${lastRun ? `${esc(lastRun.job.toUpperCase())} · ${esc(lastRun.summary)}` : 'Waiting for next IST slot'}
+              </div>
+            </div>
+            <div class="hub-col">${rightNodes.map(renderNode).join('')}</div>
+          </div>
+        </section>
+
+        <section class="card col-7">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 class="card-title">Chart · 5m</h2>
+              <span class="pill blue mono">${esc(activeSym)}</span>
+              ${curPx != null ? `<span class="mono"><strong>${inr(curPx)}</strong></span>` : ''}
+              ${curPct != null ? `<span class="pill ${curPct >= 0 ? 'green' : 'red'} mono">${curPct >= 0 ? '+' : ''}${curPct}%</span>` : ''}
+            </div>
+            <button onclick="loadCandles('${esc(activeSym)}')" ${CANDLE_LOADING ? 'disabled' : ''}>${CANDLE_LOADING ? 'Loading...' : 'Reload Bars'}</button>
+          </div>
+          ${_candleSvg((CANDLES && CANDLES.symbol === activeSym) ? CANDLES.bars : null, orH, orL)}
+          ${orH != null ? `<div class="sub mono" style="margin-top:6px">OR High ${inr(orH)} · OR Low ${inr(orL)}</div>` : ''}
+        </section>
+
+        <section class="card col-5">
+          <div class="card-head"><h2 class="card-title">Scanner &amp; Active Picks</h2><span class="mono sub">${pickList.length} shown</span></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${pickList.length ? pickList.map(p => `
+              <button class="pick-item ${p.symbol === activeSym ? 'active' : ''}" onclick="loadCandles('${esc(p.symbol)}')">
+                <span class="mono"><strong>${esc(p.symbol)}</strong> <span class="sub">${esc((p.setups || []).join(', '))}</span></span>
+                <span class="mono">${inr(p.price)}</span>
+              </button>`).join('') : `<div class="empty">No scanner picks yet.</div>`}
+          </div>
+        </section>
+
+        <section class="card col-4">
+          <div class="card-head">
+            <h2 class="card-title">Open Positions (${positions.length}/${esc(cfg.max_trades_per_day || 3)})</h2>
+            <button class="chip" onclick="loadPositionsFeed()" ${POS_LOADING || !positions.length ? 'disabled' : ''}>${POS_LOADING ? '...' : 'Live'}</button>
+          </div>
+          ${positions.length ? positions.map(p => `
+            <div class="feed-row">
+              <div>
+                <div class="mono"><strong>${esc(p.ticker || p.symbol)}</strong> (${esc(p.shares)})</div>
+                <div class="sub mono">${inr(p.avg_price)} → ${inr(p.current_price)}</div>
+              </div>
+              <div style="text-align:right">
+                ${p.unrealized_pnl != null ? `<span class="pill ${p.unrealized_pnl >= 0 ? 'green' : 'red'} mono">${p.unrealized_pnl >= 0 ? '+' : ''}${p.unrealized_pct}%</span><div class="sub mono">${p.unrealized_pnl >= 0 ? '+' : ''}${inr(p.unrealized_pnl)}</div>` : '<span class="sub">—</span>'}
+              </div>
+            </div>`).join('') : `<div class="empty">No open positions.</div>`}
+        </section>
+
+        <section class="card col-4">
+          <div class="card-head">
+            <h2 class="card-title">Balance · 30D</h2>
+            <span class="pill ${realPnl >= 0 ? 'green' : 'red'} mono">${realPnl >= 0 ? '+' : ''}${inr(realPnl)}</span>
+          </div>
+          ${_equitySvg(trades)}
+          <dl class="kv" style="margin-top:8px">
+            <dt>Closed Trades</dt><dd class="mono">${trades.length} (${wins}W / ${losses}L)</dd>
+            <dt>Best Trade</dt><dd class="mono" style="color:var(--green)">${inr(bestTrade)}</dd>
+            <dt>Cash Left</dt><dd class="mono">${inr(pf.cash ?? cfg.budget)}</dd>
+          </dl>
+        </section>
+
+        <section class="card col-4">
+          <div class="card-head"><h2 class="card-title">Live Feed</h2><span class="mono sub">${broker.length} fills · ${runs.length} runs</span></div>
+          ${feedEvents.length ? feedEvents.map(ev => `
+            <div class="feed-row">
+              <div>
+                <span class="pill ${ev.cls}">${esc(ev.kind)}</span>
+                <span class="mono" style="margin-left:6px">${esc(ev.title)}</span>
+                <div class="sub mono">${esc(ev.sub)}</div>
+              </div>
+              ${ev.runIdx !== null ? `<button class="chip" onclick="openRunModal(${ev.runIdx})">Log</button>` : ''}
+            </div>`).join('') : `<div class="empty">No fills or runs yet.</div>`}
+        </section>
+      </div>`;
     }
 
     function renderOverview() {
@@ -779,7 +1085,7 @@
     setInterval(() => {
       if (document.hidden) return;
       if (TAB === 'feed' && FEED_AUTO && !FEED_LOADING) loadFeed(FEED_UNIVERSE);
-      if (TAB === 'orders' && POS_AUTO && !POS_LOADING && ((STATE && STATE.portfolio && STATE.portfolio.positions) || []).length) loadPositionsFeed();
+      if ((TAB === 'orders' || TAB === 'desk') && POS_AUTO && !POS_LOADING && ((STATE && STATE.portfolio && STATE.portfolio.positions) || []).length) loadPositionsFeed();
     }, 30000);
   </script>
 </body>

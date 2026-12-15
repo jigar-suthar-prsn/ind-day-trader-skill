@@ -144,6 +144,39 @@ def fetch_universe_feed(universe="nifty50.txt"):
                  "live_count": sum(1 for r in rows if r["price"] is not None), "rows": rows}
 
 
+def fetch_candles(symbol="RELIANCE.NS"):
+    """Fetch intraday 5m candles for a symbol via Yahoo v8 chart."""
+    sym = os.path.basename(str(symbol or "").strip().upper())
+    if not sym:
+        return 400, {"error": "missing symbol"}
+    ctx = ssl.create_default_context(cafile="/etc/ssl/cert.pem") if os.path.exists("/etc/ssl/cert.pem") else None
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1d&interval=5m"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; ind-day-trader/1.0)"})
+    try:
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except (OSError, urllib.error.URLError, ValueError) as exc:
+        return 502, {"error": str(exc)}
+    res = ((data.get("chart") or {}).get("result") or [{}])[0]
+    meta = res.get("meta") or {}
+    ts = res.get("timestamp") or []
+    q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    opens, highs, lows, closes = q.get("open") or [], q.get("high") or [], q.get("low") or [], q.get("close") or []
+    bars = []
+    for i, t in enumerate(ts):
+        if i >= len(closes) or None in (opens[i], highs[i], lows[i], closes[i]):
+            continue
+        dt = datetime.datetime.fromtimestamp(t, datetime.timezone.utc) + IST_OFFSET
+        bars.append({"t": dt.strftime("%H:%M"), "o": round(float(opens[i]), 2),
+                     "h": round(float(highs[i]), 2), "l": round(float(lows[i]), 2), "c": round(float(closes[i]), 2)})
+    price = meta.get("regularMarketPrice") or (bars[-1]["c"] if bars else None)
+    prev = meta.get("chartPreviousClose")
+    chg_pct = round(((price - prev) / prev) * 100, 2) if (price and prev) else None
+    return 200, {"symbol": sym, "price": round(float(price), 2) if price else None,
+                 "prev_close": round(float(prev), 2) if prev else None,
+                 "pct": chg_pct, "bars": bars[-60:]}
+
+
 def _launchd_services():
     services = {}
     try:
@@ -370,6 +403,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             now_ist = (datetime.datetime.now(datetime.timezone.utc) + IST_OFFSET).strftime("%Y-%m-%d %H:%M:%S IST")
             pf = _enrich_positions(_read_json("portfolio.json"), _load_alerts_mod())
             self._send_json(200, {"portfolio": pf, "fetched_at_ist": now_ist})
+            return
+        if path == "/api/candles":
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            sym = (qs.get("symbol") or ["RELIANCE.NS"])[0]
+            code, res = fetch_candles(sym)
+            self._send_json(code, res)
             return
         self._send_json(404, {"error": "not found"})
 
