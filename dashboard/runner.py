@@ -110,7 +110,7 @@ def run_orb(now_ist=None, slot=None):
         if res.returncode != 0:
             summary = "No ORB breakouts"
             _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, summary, buf)
-    history.snapshot_day(TRADER, today)
+            history.snapshot_day(TRADER, today)
             return
         wl = _read_json(os.path.join(TRADER, "watchlist.json"), {})
         skip = _traded_today(today)
