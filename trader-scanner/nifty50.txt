@@ -40,7 +40,8 @@ SBIN.NS|State Bank of India
 SHRIRAMFIN.NS|Shriram Finance Ltd.
 SUNPHARMA.NS|Sun Pharmaceutical Industries Ltd.
 TATACONSUM.NS|Tata Consumer Products Ltd.
-TATAMOTORS.NS|Tata Motors Ltd.
+TMCV.NS|Tata Motors Commercial Vehicles Ltd.
+TMPV.NS|Tata Motors Passenger Vehicles Ltd.
 TATASTEEL.NS|Tata Steel Ltd.
 TCS.NS|Tata Consultancy Services Ltd.
 TECHM.NS|Tech Mahindra Ltd.
