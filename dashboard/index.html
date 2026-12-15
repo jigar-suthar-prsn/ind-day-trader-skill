@@ -804,6 +804,17 @@
               <td class="mono">${esc(p.opened_at || p.date || '—')}</td>
             </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No open paper positions right now.</div>`}
         </section>
+        <section class="card col-12"><div class="card-head"><h2 class="card-title">Closed Paper Trades (30-Day Eval)</h2><span class="mono sub">${closed.length} closed</span></div>
+          ${closed.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Date</th><th>Symbol</th><th>Entry / Exit</th><th>P&amp;L</th><th>Reason</th></tr></thead>
+            <tbody>${closed.map(t => `<tr>
+              <td class="mono">${esc(t.date)} ${esc(t.at)}</td>
+              <td class="mono"><strong>${esc(t.symbol)}</strong> (${esc(t.qty)})</td>
+              <td class="mono">${inr(t.entry)} → ${inr(t.exit)}</td>
+              <td class="mono" style="color:${t.pnl >= 0 ? 'var(--green)' : 'var(--red)'}">${t.pnl >= 0 ? '+' : ''}${inr(t.pnl)}</td>
+              <td>${esc(t.reason)}</td>
+            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No closed paper trades yet.</div>`}
+        </section>
         <section class="card col-6"><div class="card-head"><h2 class="card-title">Proposed Bracket Orders</h2></div>
           ${orders.length ? `<div class="table-wrap"><table>
             <thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>Stop / Target</th><th>Max Loss</th></tr></thead>
@@ -825,18 +836,7 @@
               <td>${esc((r.reasons || []).join('; ') || 'Passed all rules')}</td>
             </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No risk checks recorded yet.</div>`}
         </section>
-        <section class="card col-6"><div class="card-head"><h2 class="card-title">Closed Paper Trades (30-Day Eval)</h2></div>
-          ${closed.length ? `<div class="table-wrap"><table>
-            <thead><tr><th>Date</th><th>Symbol</th><th>Entry / Exit</th><th>P&amp;L</th><th>Reason</th></tr></thead>
-            <tbody>${closed.map(t => `<tr>
-              <td class="mono">${esc(t.date)} ${esc(t.at)}</td>
-              <td class="mono"><strong>${esc(t.symbol)}</strong> (${esc(t.qty)})</td>
-              <td class="mono">${inr(t.entry)} → ${inr(t.exit)}</td>
-              <td class="mono" style="color:${t.pnl >= 0 ? 'var(--green)' : 'var(--red)'}">${t.pnl >= 0 ? '+' : ''}${inr(t.pnl)}</td>
-              <td>${esc(t.reason)}</td>
-            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No closed paper trades yet.</div>`}
-        </section>
-        <section class="card col-6"><div class="card-head"><h2 class="card-title">Paper Fill Log</h2></div>
+        <section class="card col-12"><div class="card-head"><h2 class="card-title">Paper Fill Log</h2></div>
           ${broker.length ? `<div class="table-wrap"><table>
             <thead><tr><th>Time</th><th>Status</th><th>Order</th><th>Max Loss</th></tr></thead>
             <tbody>${broker.map(b => `<tr>
