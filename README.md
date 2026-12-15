@@ -218,17 +218,25 @@ Open `http://127.0.0.1:8765` to view:
 - **Refresh**: Re-fetches `GET /api/state` to show the latest files written by automations or CLI runs.
 
 ### UI Tabs
-- **Overview**: **Scanner Watchlist** (`trader/watchlist.json`), **Active Plan & Exit** (`trader/plan.json`), and **Time Machine Simulation** (10,000 Monte Carlo replays from `trader/timemachine.json`).
-- **Orders & Risk**: **Proposed Bracket Orders** (`trader/orders.json`), **Risk Manager Verdicts** (`trader/state/risk.json`), **Closed Paper Trades (30-Day Eval)** with exit reason and realized ₹ P&L, and **Paper Fill Log**.
-- **Alerts & News**: **Price & Time Alerts** (stop, target, `15:15` flat-by rules in `trader/state/alerts.json`) and **News Monitor State** (`trader/state/news.json`).
+- **Overview**: **Scanner Watchlist** (`trader/watchlist.json`), **Active Plan & Exit** (`trader/plan.json`), and **Time Machine Simulation** (10,000 Monte Carlo replays with symbol, plan levels, and Breakeven Edge badge).
+- **Live Feed**: Real-time quotes for all `trader-scanner/*.txt` universe stocks (`nifty50.txt`), `Setup hits only` default filter, and 30s auto-refresh.
+- **Orders & Risk**: **Open Paper Positions** (Bought @, Current, unrealized ₹/% P&L, 30s auto-refresh), **Proposed Bracket Orders**, **Risk Manager Verdicts**, **Closed Paper Trades (30-Day Eval)**, and **Paper Fill Log**.
+- **Alerts & News**: **Price & Time Alerts** (`Armed`/`Rung`) and **News Monitor (Stock-wise)** with ticker/headline filter.
+- **Logs & Runs**: LaunchAgent service status, job summary cards, filterable run-by-run history (`View output` modal + `Clear History`), and raw `runner.log` / `dashboard.log`.
 - **30-Day Rules**: **30-Day Mock Trial Rules (INR)** from `trader/config.json` and the **Mobile App API Contract** endpoints.
 
-REST endpoints (`GET /api/state`, `POST /api/run/daily`, `POST /api/run/orb`, `POST /api/run/alerts`) are CORS-enabled so a future mobile app can use the same backend.
+### Zero-Token Local Scheduler (`dashboard/runner.py`)
+Run the full NSE mock desk via macOS `LaunchAgent` with zero LLM tokens:
+- `08:45–09:10 IST` (Mon–Fri): `scan.py daily` + `news.py --no-sec`
+- `09:30–14:55 IST` (every 15m, Mon–Fri): `scan.py orb` → `entry.py` → `exit.py` → `timemachine.py` (with `avg_R > 0` and breakeven edge gate) → `size.py` → `check.py` → `alerts.py` → `paper.py enter`
+- `09:15–15:35 IST` (every 5m, Mon–Fri): `paper.py monitor` + `alerts.py check`
+
+REST endpoints (`GET /api/state`, `GET /api/feed`, `POST /api/run/daily`, `POST /api/run/orb`, `POST /api/run/monitor`, `POST /api/run/alerts`, `POST /api/runs/clear`) are CORS-enabled so a future mobile app can use the same backend.
 
 ## Files
 
 ```
-dashboard/          server.py, index.html (local web UI + JSON API)
+dashboard/          server.py, index.html, paper.py, runner.py (local web UI, JSON API & scheduler)
 trader-scanner/     SKILL.md, scan.py, nifty50.txt
 trader-news/        SKILL.md, news.py
 trader-entry/       SKILL.md, entry.py
