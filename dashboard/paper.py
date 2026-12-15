@@ -113,6 +113,23 @@ def monitor_mock_exits(trader_dir=TRADER, now_text=None, quotes=None):
     local = ticket.to_eastern(now_utc)
     today = local.date().isoformat()
     plan = _read(os.path.join(trader_dir, "plan.json"), {}) or {}
+    alerts_doc = _read(os.path.join(trader_dir, "alerts.json"), {}) or {}
+    stops, targets = {}, {}
+    for r in alerts_doc.get("rules") or []:
+        if r.get("date") and r.get("date") != today:
+            continue
+        rsym = str(r.get("symbol") or "").upper()
+        if rsym and r.get("price") is not None:
+            if r.get("type") == "stop":
+                stops[rsym] = float(r["price"])
+            elif r.get("type") == "target":
+                targets[rsym] = float(r["price"])
+    psym = str(plan.get("symbol") or "").upper()
+    if psym:
+        if plan.get("stop") and psym not in stops:
+            stops[psym] = float(plan["stop"])
+        if plan.get("target") and psym not in targets:
+            targets[psym] = float(plan["target"])
     flat_s = plan.get("flat_by") or cfg.get("flat_by") or "15:15"
     hh, mm = map(int, flat_s.split(":"))
     flat_t = datetime.time(hh, mm)
@@ -132,8 +149,8 @@ def monitor_mock_exits(trader_dir=TRADER, now_text=None, quotes=None):
         if not sym or qty <= 0 or not q or q.get("price") is None:
             continue
         px = float(q["price"])
-        stop = float(plan["stop"]) if str(plan.get("symbol", "")).upper() == sym and plan.get("stop") else None
-        target = float(plan["target"]) if str(plan.get("symbol", "")).upper() == sym and plan.get("target") else None
+        stop = stops.get(sym)
+        target = targets.get(sym)
         reason = None
         if local.time() >= flat_t:
             reason = "flat_by %s" % flat_s
