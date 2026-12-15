@@ -121,6 +121,8 @@
     }
     .card-title { font-size: 0.96rem; font-weight: 600; margin: 0; }
     .table-wrap { overflow-x: auto; }
+    .scroll-table { max-height: 460px; overflow-y: auto; border: 1px solid rgba(51,65,85,0.45); border-radius: 8px; }
+    .scroll-table thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
     table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(51,65,85,0.5); vertical-align: top; }
     th { color: var(--muted-fg); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -570,7 +572,7 @@
             <h2 class="card-title">Run-by-Run History (${filtered.length})</h2>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${filters}</div>
           </div>
-          ${filtered.length ? `<div class="table-wrap"><table>
+          ${filtered.length ? `<div class="table-wrap scroll-table"><table>
             <thead><tr><th>Started (IST)</th><th>Job</th><th>Slot</th><th>Status</th><th>Summary &amp; Output</th></tr></thead>
             <tbody>${filtered.map(r => `<tr>
               <td class="mono" style="white-space:nowrap">${esc(r.started_at)} <span class="sub">(${esc(r.duration_s)}s)</span></td>
