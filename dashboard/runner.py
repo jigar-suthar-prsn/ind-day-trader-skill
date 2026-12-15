@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRADER = os.path.join(ROOT, "trader")
 STATE_PATH = os.path.join(TRADER, "state", "runner.json")
+RUNS_PATH = os.path.join(TRADER, "state", "runs.json")
 IST = ZoneInfo("Asia/Kolkata")
 UNIVERSE = os.path.join(ROOT, "trader-scanner", "nifty50.txt")
 
@@ -37,16 +38,36 @@ def _write_json(path, data):
         fh.write("\n")
 
 
-def _run(rel_script, *args, check=True):
+def _run(rel_script, *args, check=True, log_buf=None):
     cmd = [sys.executable, os.path.join(ROOT, rel_script), *args]
     res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if res.stdout:
         sys.stdout.write(res.stdout)
+        if log_buf is not None:
+            log_buf.append(res.stdout.rstrip())
     if res.stderr:
         sys.stderr.write(res.stderr)
+        if log_buf is not None:
+            log_buf.append(f"[stderr] {res.stderr.rstrip()}")
     if check and res.returncode != 0:
         raise RuntimeError(f"{rel_script} exited {res.returncode}")
     return res
+
+
+def _record_run(job, slot, started, status, summary, lines):
+    doc = _read_json(RUNS_PATH, {"runs": []})
+    runs = doc.get("runs") or []
+    now = datetime.datetime.now(IST)
+    runs.insert(0, {
+        "job": job,
+        "slot": slot,
+        "started_at": started.strftime("%Y-%m-%d %H:%M:%S IST"),
+        "duration_s": round((now - started).total_seconds(), 1),
+        "status": status,
+        "summary": summary,
+        "output": "\n".join(lines)[-4000:],
+    })
+    _write_json(RUNS_PATH, {"runs": runs[:100]})
 
 
 def _traded_today(today):
@@ -59,42 +80,88 @@ def _traded_today(today):
     return syms
 
 
-def run_daily():
-    _run("trader-scanner/scan.py", "daily", "--universe", UNIVERSE, "--min-volume", "500000", check=False)
-    _run("trader-news/news.py", "--no-sec", check=False)
+def run_daily(now_ist=None, slot=None):
+    started = now_ist or datetime.datetime.now(IST)
+    buf = []
+    status, summary = "ok", "Daily scan + news complete"
+    try:
+        r1 = _run("trader-scanner/scan.py", "daily", "--universe", UNIVERSE, "--min-volume", "500000", check=False, log_buf=buf)
+        _run("trader-news/news.py", "--no-sec", check=False, log_buf=buf)
+        wl = _read_json(os.path.join(TRADER, "watchlist.json"), {})
+        summary = f"{len(wl.get('hits', []))} setup(s) found (scan rc={r1.returncode})"
+    except Exception as exc:
+        status, summary = "error", str(exc)
+        buf.append(f"[error] {exc}")
+    _record_run("daily", slot or started.date().isoformat(), started, status, summary, buf)
 
 
-def run_orb(now_ist=None):
+def run_orb(now_ist=None, slot=None):
     now_ist = now_ist or datetime.datetime.now(IST)
     today = now_ist.date().isoformat()
-    res = _run("trader-scanner/scan.py", "orb", "--universe", UNIVERSE, check=False)
-    if res.returncode != 0:
-        return
-    wl = _read_json(os.path.join(TRADER, "watchlist.json"), {})
-    skip = _traded_today(today)
-    hits = [h.get("symbol") for h in wl.get("hits", []) if h.get("symbol") and h["symbol"].upper() not in skip]
-    if not hits:
-        print("runner: all ORB hits already held or bought today.")
-        return
-    sym = hits[0]
-    _run("trader-entry/entry.py", "check", sym, "--write", check=False)
-    entry = _read_json(os.path.join(TRADER, "entry.json"), {})
-    if entry.get("status") != "triggered":
-        print(f"runner: {sym} entry status={entry.get('status')}; skipping pipeline.")
-        return
-    _run("trader-exit/exit.py", "plan", "--write")
-    _run("trader-timemachine/timemachine.py", "run", "--until", "15:15", "--write")
-    _run("trader-budget/size.py", "--write")
-    risk = _run("trader-risk/check.py", check=False)
-    if risk.returncode != 0:
-        print(f"runner: risk blocked {sym}; skipping mock buy.")
-        return
-    _run("trader-alerts/alerts.py", "add", "--from-plan", check=False)
-    _run("dashboard/paper.py", "enter")
+    buf = []
+    status, summary = "ok", "No ORB hits"
+    try:
+        res = _run("trader-scanner/scan.py", "orb", "--universe", UNIVERSE, check=False, log_buf=buf)
+        if res.returncode != 0:
+            summary = "No ORB breakouts"
+            _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, summary, buf)
+            return
+        wl = _read_json(os.path.join(TRADER, "watchlist.json"), {})
+        skip = _traded_today(today)
+        hits = [h.get("symbol") for h in wl.get("hits", []) if h.get("symbol") and h["symbol"].upper() not in skip]
+        if not hits:
+            msg = "All ORB hits already held or bought today"
+            print(f"runner: {msg}")
+            buf.append(msg)
+            _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, msg, buf)
+            return
+        sym = hits[0]
+        _run("trader-entry/entry.py", "check", sym, "--write", check=False, log_buf=buf)
+        entry = _read_json(os.path.join(TRADER, "entry.json"), {})
+        if entry.get("status") != "triggered":
+            msg = f"{sym} entry status={entry.get('status')}"
+            print(f"runner: {msg}")
+            buf.append(msg)
+            _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, msg, buf)
+            return
+        _run("trader-exit/exit.py", "plan", "--write", log_buf=buf)
+        _run("trader-timemachine/timemachine.py", "run", "--until", "15:15", "--write", log_buf=buf)
+        _run("trader-budget/size.py", "--write", log_buf=buf)
+        risk = _run("trader-risk/check.py", check=False, log_buf=buf)
+        if risk.returncode != 0:
+            msg = f"Risk blocked {sym}"
+            print(f"runner: {msg}")
+            buf.append(msg)
+            _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, msg, buf)
+            return
+        _run("trader-alerts/alerts.py", "add", "--from-plan", check=False, log_buf=buf)
+        _run("dashboard/paper.py", "enter", log_buf=buf)
+        summary = f"Entered mock buy: {sym}"
+    except Exception as exc:
+        status, summary = "error", str(exc)
+        buf.append(f"[error] {exc}")
+    _record_run("orb", slot or f"{today} {now_ist:%H:%M}", now_ist, status, summary, buf)
 
 
-def run_monitor():
-    _run("dashboard/paper.py", "monitor", check=False)
+def run_monitor(now_ist=None, slot=None):
+    started = now_ist or datetime.datetime.now(IST)
+    buf = []
+    status, summary = "ok", "No exits"
+    try:
+        res = _run("dashboard/paper.py", "monitor", check=False, log_buf=buf)
+        if res.returncode != 0:
+            status, summary = "error", f"monitor exited {res.returncode}"
+        else:
+            try:
+                data = json.loads(res.stdout or "{}")
+                exited = data.get("exited") or []
+                summary = f"{len(exited)} exit(s)" if exited else "No exits (0 open or in range)"
+            except ValueError:
+                summary = "Monitor completed"
+    except Exception as exc:
+        status, summary = "error", str(exc)
+        buf.append(f"[error] {exc}")
+    _record_run("monitor", slot or started.strftime("%Y-%m-%d %H:%M"), started, status, summary, buf)
 
 
 def tick(now_ist=None):
@@ -108,7 +175,7 @@ def tick(now_ist=None):
 
     if 8 * 60 + 45 <= hm <= 9 * 60 + 10 and state.get("daily_date") != today:
         print(f"[{now_ist:%Y-%m-%d %H:%M} IST] running daily scan + news")
-        run_daily()
+        run_daily(now_ist, today)
         state["daily_date"] = today
         changed = True
 
@@ -116,7 +183,7 @@ def tick(now_ist=None):
         orb_slot = f"{today} {now_ist.hour:02d}:{(now_ist.minute // 15) * 15:02d}"
         if state.get("orb_slot") != orb_slot:
             print(f"[{now_ist:%Y-%m-%d %H:%M} IST] running ORB pipeline ({orb_slot})")
-            run_orb(now_ist)
+            run_orb(now_ist, orb_slot)
             state["orb_slot"] = orb_slot
             changed = True
 
@@ -124,7 +191,7 @@ def tick(now_ist=None):
         mon_slot = f"{today} {now_ist.hour:02d}:{(now_ist.minute // 5) * 5:02d}"
         if state.get("monitor_slot") != mon_slot:
             print(f"[{now_ist:%Y-%m-%d %H:%M} IST] running paper exit monitor ({mon_slot})")
-            run_monitor()
+            run_monitor(now_ist, mon_slot)
             state["monitor_slot"] = mon_slot
             changed = True
 

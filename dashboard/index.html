@@ -6,7 +6,7 @@
   <title>NSE Day Trader · 30-Day Mock Desk</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg: #020617;
@@ -28,105 +28,131 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: var(--bg);
+      background: radial-gradient(1200px 500px at 15% -10%, rgba(34,197,94,0.06), transparent 60%), var(--bg);
       color: var(--fg);
-      font-family: 'Fira Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
     .mono { font-family: 'Fira Code', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
-    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 48px; }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 18px 56px; }
     header {
-      display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;
-      padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;
+      padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 18px;
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-icon {
-      width: 40px; height: 40px; border-radius: 10px; background: var(--green-dim);
+      width: 42px; height: 42px; border-radius: 11px; background: var(--green-dim);
       border: 1px solid rgba(34,197,94,0.35); display: grid; place-items: center; color: var(--green);
+      box-shadow: 0 0 20px rgba(34,197,94,0.12);
     }
-    h1 { font-size: 1.25rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
-    .sub { font-size: 0.85rem; color: var(--muted-fg); margin: 2px 0 0; }
+    h1 { font-size: 1.25rem; font-weight: 700; margin: 0; letter-spacing: -0.015em; }
+    .sub { font-size: 0.82rem; color: var(--muted-fg); margin: 2px 0 0; }
     .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .pill {
-      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
-      font-size: 0.78rem; font-weight: 600; border: 1px solid var(--border); background: var(--card);
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 600; border: 1px solid var(--border); background: var(--card);
     }
     .pill.green { color: var(--green); background: var(--green-dim); border-color: rgba(34,197,94,0.35); }
     .pill.red { color: var(--red); background: var(--red-dim); border-color: rgba(239,68,68,0.35); }
     .pill.amber { color: var(--amber); background: var(--amber-dim); border-color: rgba(245,158,11,0.35); }
     .pill.blue { color: var(--blue); background: var(--blue-dim); border-color: rgba(56,189,248,0.35); }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn-sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
     button {
-      cursor: pointer; font-family: inherit; font-size: 0.84rem; font-weight: 600;
-      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--muted); color: var(--fg); transition: background 180ms, border-color 180ms;
+      cursor: pointer; font-family: inherit; font-size: 0.82rem; font-weight: 600;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--muted); color: var(--fg); transition: background 150ms, border-color 150ms;
       display: inline-flex; align-items: center; gap: 6px;
     }
     button:hover { background: #262C44; border-color: #475569; }
-    button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
     button.primary { background: var(--green); color: #020617; border-color: var(--green); }
     button.primary:hover { background: #16A34A; border-color: #16A34A; }
+    button.ghost { background: transparent; color: var(--muted-fg); }
+    button.ghost:hover { color: var(--fg); background: var(--muted); }
+    button.chip { padding: 5px 10px; font-size: 0.78rem; border-radius: 999px; }
+    button.chip.active { background: var(--blue-dim); color: var(--blue); border-color: rgba(56,189,248,0.45); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .kpis {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 12px; margin-bottom: 20px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px; margin-bottom: 18px;
     }
     .kpi {
       background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 14px 16px;
+      padding: 14px 16px; transition: border-color 150ms;
     }
-    .kpi-label { font-size: 0.78rem; color: var(--muted-fg); text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
-    .kpi-sub { font-size: 0.8rem; color: var(--muted-fg); margin-top: 2px; }
+    .kpi:hover { border-color: #475569; }
+    .kpi-label { font-size: 0.74rem; color: var(--muted-fg); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+    .kpi-val { font-size: 1.38rem; font-weight: 700; margin-top: 4px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.79rem; color: var(--muted-fg); margin-top: 4px; }
+    .prog { height: 5px; border-radius: 999px; background: var(--muted); overflow: hidden; margin-top: 8px; }
+    .prog > i { display: block; height: 100%; background: var(--green); border-radius: 999px; }
     .tabs {
-      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 16px;
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 16px;
       border-bottom: 1px solid var(--border);
     }
     .tab {
       background: transparent; border: 1px solid transparent; color: var(--muted-fg);
-      padding: 8px 14px; border-radius: 8px; white-space: nowrap;
+      padding: 8px 13px; border-radius: 8px; white-space: nowrap;
     }
-    .tab[aria-selected="true"] {
-      background: var(--muted); color: var(--fg); border-color: var(--border);
+    .tab[aria-selected="true"] { background: var(--muted); color: var(--fg); border-color: var(--border); }
+    .tab-cnt {
+      font-size: 0.72rem; padding: 1px 6px; border-radius: 999px;
+      background: rgba(148,163,184,0.16); color: var(--muted-fg);
     }
+    .tab[aria-selected="true"] .tab-cnt { background: var(--blue-dim); color: var(--blue); }
     .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
     .col-12 { grid-column: span 12; }
     .col-7 { grid-column: span 7; }
     .col-5 { grid-column: span 5; }
     .col-6 { grid-column: span 6; }
-    @media (max-width: 900px) { .col-7, .col-5, .col-6 { grid-column: span 12; } }
+    .col-4 { grid-column: span 4; }
+    @media (max-width: 960px) { .col-7, .col-5, .col-6, .col-4 { grid-column: span 12; } }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 16px; overflow: hidden;
+      padding: 16px; overflow: hidden; transition: border-color 150ms;
     }
+    .card:hover { border-color: #475569; }
     .card-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
       margin-bottom: 12px;
     }
-    .card-title { font-size: 0.98rem; font-weight: 600; margin: 0; }
+    .card-title { font-size: 0.96rem; font-weight: 600; margin: 0; }
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(51,65,85,0.55); }
-    th { color: var(--muted-fg); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(51,65,85,0.5); vertical-align: top; }
+    th { color: var(--muted-fg); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
     tr:last-child td { border-bottom: none; }
-    .empty { color: var(--muted-fg); font-size: 0.88rem; padding: 14px 0; }
-    .bar {
-      display: flex; height: 10px; border-radius: 999px; overflow: hidden;
-      background: var(--muted); margin: 10px 0;
-    }
+    .empty { color: var(--muted-fg); font-size: 0.86rem; padding: 12px 0; }
+    .bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--muted); margin: 10px 0; }
     .bar-t { background: var(--green); }
     .bar-s { background: var(--red); }
     .bar-n { background: #475569; }
-    .kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 0.88rem; }
+    .kv { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; font-size: 0.85rem; }
     .kv dt { color: var(--muted-fg); }
     .kv dd { margin: 0; text-align: right; font-weight: 500; }
+    .search {
+      background: var(--muted); color: var(--fg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.82rem; font-family: inherit; min-width: 190px;
+    }
     .toast {
       margin-bottom: 14px; padding: 10px 14px; border-radius: 8px;
-      background: var(--muted); border: 1px solid var(--border); font-size: 0.85rem;
-      display: none;
+      background: var(--muted); border: 1px solid var(--border); font-size: 0.83rem; display: none;
     }
     .toast.show { display: block; }
+    details summary { cursor: pointer; color: var(--blue); font-size: 0.8rem; user-select: none; }
+    pre.logbox {
+      margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: #050814;
+      border: 1px solid rgba(51,65,85,0.7); color: #CBD5E1; font-size: 0.76rem;
+      line-height: 1.45; max-height: 280px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .lvl-bar {
+      position: relative; height: 8px; border-radius: 999px; background: var(--muted);
+      margin: 10px 0 14px; border: 1px solid rgba(51,65,85,0.6);
+    }
+    .lvl-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, var(--red), var(--amber), var(--green)); width: 100%; opacity: 0.75; }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }
     }
@@ -148,8 +174,10 @@
       <div class="actions">
         <button class="primary" onclick="runAction('daily')" id="btn-daily">Run Daily Scan</button>
         <button onclick="runAction('orb')" id="btn-orb">Run ORB Scan</button>
-        <button onclick="postAction('/api/seed-mock')" title="Populate sample Nifty 50 mock data">Load Mock Preview</button>
-        <button onclick="postAction('/api/clear-mock')" title="Clear generated mock state">Clear</button>
+        <button onclick="runAction('monitor')" id="btn-monitor">Monitor Exits</button>
+        <span class="btn-sep" aria-hidden="true"></span>
+        <button class="ghost" onclick="postAction('/api/seed-mock')" title="Populate sample Nifty 50 mock data">Mock Preview</button>
+        <button class="ghost" onclick="postAction('/api/clear-mock')" title="Clear generated mock state">Clear</button>
         <button onclick="loadState()">Refresh</button>
       </div>
     </header>
@@ -158,12 +186,7 @@
 
     <section class="kpis" id="kpi-strip"></section>
 
-    <nav class="tabs" role="tablist" aria-label="Dashboard sections">
-      <button class="tab" role="tab" aria-selected="true" onclick="setTab('overview', this)">Overview</button>
-      <button class="tab" role="tab" aria-selected="false" onclick="setTab('orders', this)">Orders &amp; Risk</button>
-      <button class="tab" role="tab" aria-selected="false" onclick="setTab('alerts', this)">Alerts &amp; News</button>
-      <button class="tab" role="tab" aria-selected="false" onclick="setTab('config', this)">30-Day Rules</button>
-    </nav>
+    <nav class="tabs" role="tablist" aria-label="Dashboard sections" id="tab-nav"></nav>
 
     <main id="tab-content"></main>
   </div>
@@ -171,6 +194,8 @@
   <script>
     let STATE = null;
     let TAB = 'overview';
+    let LOG_FILTER = 'all';
+    let NEWS_QUERY = '';
 
     const inr = (n) => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -196,7 +221,7 @@
 
     async function runAction(kind) {
       const btn = document.getElementById('btn-' + kind);
-      btn.disabled = true;
+      if (btn) btn.disabled = true;
       showToast('Running ' + kind + '...');
       try {
         const res = await fetch('/api/run/' + kind, { method: 'POST' });
@@ -205,27 +230,50 @@
         render();
         showToast((data.stdout || data.stderr || 'Done').trim().split('\n').slice(0, 2).join(' | '));
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
-    function setTab(name, el) {
+    function setTab(name) {
       TAB = name;
-      document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b === el)));
+      renderTabs();
       renderTab();
+    }
+
+    function renderTabs() {
+      const auto = STATE.automation || {};
+      const runs = auto.runs || [];
+      const errCount = runs.filter(r => r.status === 'error').length;
+      const items = [
+        { id: 'overview', label: 'Overview', cnt: ((STATE.watchlist || {}).hits || []).length },
+        { id: 'orders', label: 'Orders & Risk', cnt: ((STATE.portfolio || {}).positions || []).length + ((STATE.orders || {}).orders || []).length },
+        { id: 'alerts', label: 'Alerts & News', cnt: ((STATE.alerts || {}).rules || []).length },
+        { id: 'logs', label: 'Logs & Runs', cnt: errCount ? `${errCount} err` : runs.length },
+        { id: 'config', label: '30-Day Rules', cnt: null },
+      ];
+      document.getElementById('tab-nav').innerHTML = items.map(t => `
+        <button class="tab" role="tab" aria-selected="${TAB === t.id}" onclick="setTab('${t.id}')">
+          ${t.label}${t.cnt !== null ? `<span class="tab-cnt mono">${esc(t.cnt)}</span>` : ''}
+        </button>`).join('');
     }
 
     function render() {
       if (!STATE) return;
       const m = STATE.market || {};
       const tr = STATE.trial || {};
+      const auto = STATE.automation || {};
+      const services = auto.services || [];
+      const runnerOk = (services.find(s => s.label === 'com.inddaytrader.runner') || {}).active;
+      const runs = auto.runs || [];
+      const errRuns = runs.filter(r => r.status === 'error').length;
+
       document.getElementById('clock-line').textContent =
         `${m.now_ist || STATE.generated_at_ist} IST · ${m.weekday || ''} · ${m.reason || ''}`;
 
       document.getElementById('header-badges').innerHTML = `
-        <span class="pill ${m.open ? 'green' : 'red'}">NSE ${m.open ? 'OPEN' : 'CLOSED'}</span>
+        <span class="pill ${m.open ? 'green' : 'red'}"><i class="dot"></i>NSE ${m.open ? 'OPEN' : 'CLOSED'}</span>
         <span class="pill blue mono">Day ${esc(tr.current_day)}/${esc(tr.days)} Mock</span>
-        <span class="pill amber">PAPER MODE</span>
+        <span class="pill ${runnerOk ? 'green' : 'amber'}"><i class="dot"></i>LaunchAgent ${runnerOk ? 'ON' : 'OFF'}</span>
       `;
 
       const cfg = STATE.config || {};
@@ -238,12 +286,15 @@
       const realPnl = Number(pnl.realized_pnl || 0);
       const totalClosed = (pnl.wins || 0) + (pnl.losses || 0);
       const winRate = totalClosed ? Math.round((pnl.wins || 0) * 100 / totalClosed) + '%' : '—';
+      const dailyLimit = Number(cfg.max_daily_loss_usd || 3000);
+      const riskPct = Math.min(100, Math.round((Number(today.loss_at_risk || 0) / Math.max(1, dailyLimit)) * 100));
+      const openPos = (pf.positions || []).length;
 
       document.getElementById('kpi-strip').innerHTML = `
         <div class="kpi">
-          <div class="kpi-label">Capital Budget</div>
-          <div class="kpi-val mono">${inr(cfg.budget || 100000)}</div>
-          <div class="kpi-sub">Cash: <span class="mono">${inr(pf.cash ?? cfg.budget ?? 100000)}</span></div>
+          <div class="kpi-label">Capital &amp; Cash</div>
+          <div class="kpi-val mono">${inr(pf.cash ?? cfg.budget ?? 100000)}</div>
+          <div class="kpi-sub">Budget <span class="mono">${inr(cfg.budget || 100000)}</span> · ${openPos} open pos</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">30-Day Paper P&amp;L</div>
@@ -251,26 +302,18 @@
           <div class="kpi-sub">Win rate <span class="mono">${winRate}</span> · ${totalClosed} closed</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Max Loss / Trade</div>
-          <div class="kpi-val mono">${inr(cfg.max_loss_per_trade_usd || 1000)}</div>
-          <div class="kpi-sub">Min R:R <span class="mono">${esc(cfg.min_reward_risk ?? 1.0)}</span></div>
-        </div>
-        <div class="kpi">
           <div class="kpi-label">Daily Risk Used</div>
           <div class="kpi-val mono">${inr(today.loss_at_risk || 0)}</div>
-          <div class="kpi-sub">Limit <span class="mono">${inr(cfg.max_daily_loss_usd || 3000)}</span> · ${esc(today.entries_placed || 0)}/${esc(cfg.max_trades_per_day || 3)} trades</div>
+          <div class="kpi-sub">Cap <span class="mono">${inr(dailyLimit)}</span> · ${esc(today.entries_placed || 0)}/${esc(cfg.max_trades_per_day || 3)} trades</div>
+          <div class="prog"><i style="width:${riskPct}%;background:${riskPct >= 80 ? 'var(--red)' : 'var(--green)'}"></i></div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Scanner Hits</div>
-          <div class="kpi-val mono">${hits.length}</div>
-          <div class="kpi-sub">${wl.mode ? esc(wl.mode.toUpperCase()) + ' · ' + esc(wl.as_of || '') : 'No scan yet'}</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Square-Off Window</div>
-          <div class="kpi-val mono">${esc(cfg.flat_by || '15:15')} IST</div>
-          <div class="kpi-sub">Entries <span class="mono">${esc(cfg.no_entries_before || '09:30')}–${esc(cfg.no_entries_after || '15:00')}</span></div>
+          <div class="kpi-label">Automation Runs</div>
+          <div class="kpi-val mono" style="color:${errRuns ? 'var(--red)' : 'var(--green)'}">${runs.length} logged</div>
+          <div class="kpi-sub">${errRuns ? `${errRuns} error(s) — check Logs tab` : (runs[0] ? `Last: ${esc(runs[0].job)} (${esc(runs[0].started_at.slice(11,16))} IST)` : 'Waiting for first slot')}</div>
         </div>
       `;
+      renderTabs();
       renderTab();
     }
 
@@ -279,6 +322,7 @@
       if (TAB === 'overview') root.innerHTML = renderOverview();
       else if (TAB === 'orders') root.innerHTML = renderOrders();
       else if (TAB === 'alerts') root.innerHTML = renderAlerts();
+      else if (TAB === 'logs') root.innerHTML = renderLogs();
       else root.innerHTML = renderConfig();
     }
 
@@ -301,11 +345,12 @@
               <td class="mono">${h.or_low != null ? `${inr(h.or_low)} – ${inr(h.or_high)}` : '—'}</td>
             </tr>`).join('')}
           </tbody>
-        </table></div>` : `<div class="empty">No watchlist yet. Run Daily Scan or click "Load Mock Preview".</div>`;
+        </table></div>` : `<div class="empty">No watchlist yet. Click <strong>Run Daily Scan</strong> or <strong>Mock Preview</strong>.</div>`;
 
       const planHtml = plan ? `
+        <div class="lvl-bar" title="Stop -> Entry -> Target"><div class="lvl-fill"></div></div>
         <dl class="kv">
-          <dt>Symbol</dt><dd class="mono">${esc(plan.symbol)} (${esc(plan.setup)})</dd>
+          <dt>Symbol</dt><dd class="mono"><strong>${esc(plan.symbol)}</strong> (${esc(plan.setup)})</dd>
           <dt>Entry (${esc(plan.entry_time || 'level')})</dt><dd class="mono">${inr(plan.entry)}</dd>
           <dt>Stop-Loss (${esc(plan.stop_rule)})</dt><dd class="mono" style="color:var(--red)">${inr(plan.stop)}</dd>
           <dt>Target (${esc(plan.target_r)}R)</dt><dd class="mono" style="color:var(--green)">${inr(plan.target)}</dd>
@@ -344,11 +389,22 @@
     }
 
     function renderOrders() {
+      const positions = (STATE.portfolio || {}).positions || [];
       const orders = (STATE.orders || {}).orders || [];
       const risk = (STATE.risk || {}).results || [];
       const broker = (STATE.broker || {}).orders || [];
       const closed = (STATE.paper_pnl || {}).trades || [];
       return `<div class="grid">
+        <section class="card col-12"><div class="card-head"><h2 class="card-title">Open Paper Positions</h2><span class="mono sub">${positions.length} active</span></div>
+          ${positions.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Symbol</th><th>Qty</th><th>Avg Entry</th><th>Opened</th></tr></thead>
+            <tbody>${positions.map(p => `<tr>
+              <td class="mono"><strong>${esc(p.ticker || p.symbol)}</strong></td>
+              <td class="mono">${esc(p.shares ?? p.qty)}</td>
+              <td class="mono">${inr(p.avg_price ?? p.entry)}</td>
+              <td class="mono">${esc(p.opened_at || p.date || '—')}</td>
+            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No open paper positions right now.</div>`}
+        </section>
         <section class="card col-6"><div class="card-head"><h2 class="card-title">Proposed Bracket Orders</h2></div>
           ${orders.length ? `<div class="table-wrap"><table>
             <thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>Stop / Target</th><th>Max Loss</th></tr></thead>
@@ -399,7 +455,9 @@
       const rung = ((STATE.alerts_state || {}).rung) || {};
       const newsState = STATE.news || {};
       const seen = Object.keys(newsState.seen || {});
-      const items = newsState.latest_items || [];
+      const q = NEWS_QUERY.trim().toLowerCase();
+      const items = (newsState.latest_items || []).filter(it =>
+        !q || (it.ticker || '').toLowerCase().includes(q) || (it.title || '').toLowerCase().includes(q));
       const movesMap = {};
       (newsState.latest_moves || []).forEach(m => { movesMap[m.ticker] = m; });
       const byTicker = {};
@@ -414,7 +472,7 @@
         const rows = byTicker[t].slice(0, 8).map(it => {
           const ts = it.time ? new Date(it.time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
           const title = it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener" style="color:var(--fg);text-decoration:underline">${esc(it.title)}</a>` : esc(it.title);
-          const tag = it.important ? '<span class="pill yellow">NSE</span>' : `<span class="pill">${esc(it.source || 'News')}</span>`;
+          const tag = it.important ? '<span class="pill amber">NSE</span>' : `<span class="pill">${esc(it.source || 'News')}</span>`;
           return `<tr><td class="mono" style="white-space:nowrap">${esc(ts)}</td><td>${tag}</td><td>${title}</td></tr>`;
         }).join('');
         return `<div style="margin-bottom:14px">
@@ -424,9 +482,10 @@
           </div>
           <div class="table-wrap"><table><tbody>${rows}</tbody></table></div>
         </div>`;
-      }).join('') : `<div class="empty">${seen.length ? `${seen.length} headline(s) tracked in trader/state/news.json. Run news monitor to populate details.` : 'No news checks run yet.'}</div>`;
+      }).join('') : `<div class="empty">${seen.length ? `${seen.length} headline(s) tracked. No match for "${esc(NEWS_QUERY)}".` : 'No news checks run yet.'}</div>`;
+
       return `<div class="grid">
-        <section class="card col-6"><div class="card-head"><h2 class="card-title">Price &amp; Time Alerts</h2></div>
+        <section class="card col-5"><div class="card-head"><h2 class="card-title">Price &amp; Time Alerts</h2></div>
           ${rules.length ? `<div class="table-wrap"><table>
             <thead><tr><th>ID</th><th>Symbol</th><th>Type</th><th>Trigger</th><th>State</th></tr></thead>
             <tbody>${rules.map(r => `<tr>
@@ -437,8 +496,74 @@
               <td>${rung[r.id] ? '<span class="pill green">Rung</span>' : '<span class="pill">Armed</span>'}</td>
             </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No alert rules configured.</div>`}
         </section>
-        <section class="card col-6"><div class="card-head"><h2 class="card-title">News Monitor (Stock-wise)</h2><span class="mono sub">${seen.length} tracked</span></div>
+        <section class="card col-7">
+          <div class="card-head">
+            <h2 class="card-title">News Monitor (Stock-wise)</h2>
+            <input class="search" type="search" placeholder="Filter ticker or headline..." value="${esc(NEWS_QUERY)}" oninput="NEWS_QUERY=this.value;renderTab()">
+          </div>
           ${newsHtml}
+        </section>
+      </div>`;
+    }
+
+    function renderLogs() {
+      const auto = STATE.automation || {};
+      const runs = auto.runs || [];
+      const services = auto.services || [];
+      const rState = auto.runner_state || {};
+
+      const jobCards = [
+        { id: 'daily', title: 'Daily Scan + News', sched: '08:45 IST · Mon–Fri', last: rState.daily_date || '—' },
+        { id: 'orb', title: 'ORB 15m Desk', sched: 'Every 15m · 09:30–14:45 IST', last: rState.orb_slot || '—' },
+        { id: 'monitor', title: 'Paper Exit Monitor', sched: 'Every 5m · 09:15–15:35 IST', last: rState.monitor_slot || '—' },
+      ].map(j => {
+        const latest = runs.find(r => r.job === j.id);
+        const st = latest ? latest.status : 'idle';
+        const pillCls = st === 'ok' ? 'green' : st === 'error' ? 'red' : 'amber';
+        return `<div class="card col-4">
+          <div class="card-head"><h2 class="card-title">${j.title}</h2><span class="pill ${pillCls}">${esc(st.toUpperCase())}</span></div>
+          <div class="sub">${j.sched}</div>
+          <div class="sub mono" style="margin-top:6px">Last slot: ${esc(j.last)}</div>
+          <div class="sub" style="margin-top:4px">${latest ? esc(latest.summary) : 'No run recorded in runs.json yet.'}</div>
+        </div>`;
+      }).join('');
+
+      const filtered = runs.filter(r => LOG_FILTER === 'all' ? true : LOG_FILTER === 'error' ? r.status === 'error' : r.job === LOG_FILTER);
+      const filters = [['all','All'], ['daily','Daily'], ['orb','ORB'], ['monitor','Monitor'], ['error','Errors']].map(([k, lbl]) =>
+        `<button class="chip ${LOG_FILTER === k ? 'active' : ''}" onclick="LOG_FILTER='${k}';renderTab()">${lbl}</button>`).join('');
+
+      const svcHtml = services.map(s => `<span class="pill ${s.active ? 'green' : 'red'}"><i class="dot"></i>${esc(s.label)} ${s.pid ? `(PID ${esc(s.pid)})` : `(exit ${esc(s.exit_code ?? 'off')})`}</span>`).join(' ');
+
+      return `<div class="grid">
+        <section class="card col-12">
+          <div class="card-head"><h2 class="card-title">LaunchAgent Services</h2><div class="badges">${svcHtml}</div></div>
+        </section>
+        ${jobCards}
+        <section class="card col-12">
+          <div class="card-head">
+            <h2 class="card-title">Run-by-Run History (${filtered.length})</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${filters}</div>
+          </div>
+          ${filtered.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Started (IST)</th><th>Job</th><th>Slot</th><th>Status</th><th>Summary &amp; Output</th></tr></thead>
+            <tbody>${filtered.map(r => `<tr>
+              <td class="mono" style="white-space:nowrap">${esc(r.started_at)} <span class="sub">(${esc(r.duration_s)}s)</span></td>
+              <td class="mono"><strong>${esc(r.job)}</strong></td>
+              <td class="mono">${esc(r.slot)}</td>
+              <td><span class="pill ${r.status === 'ok' ? 'green' : 'red'}">${esc(r.status.toUpperCase())}</span></td>
+              <td>
+                <div>${esc(r.summary)}</div>
+                ${r.output ? `<details><summary>View output</summary><pre class="logbox mono">${esc(r.output)}</pre></details>` : ''}
+              </td>
+            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No runs match this filter yet. Runs log automatically as each LaunchAgent slot fires.</div>`}
+        </section>
+        <section class="card col-6">
+          <div class="card-head"><h2 class="card-title">Raw runner.log</h2></div>
+          <pre class="logbox mono">${esc(auto.runner_log || 'No runner.log output yet.')}</pre>
+        </section>
+        <section class="card col-6">
+          <div class="card-head"><h2 class="card-title">Raw dashboard.log</h2></div>
+          <pre class="logbox mono">${esc(auto.dashboard_log || 'No dashboard.log output yet.')}</pre>
         </section>
       </div>`;
     }
@@ -464,7 +589,7 @@
           <dl class="kv">
             <dt>Full Desk State</dt><dd class="mono">GET /api/state</dd>
             <dt>Daily / ORB Scan</dt><dd class="mono">POST /api/run/daily · /api/run/orb</dd>
-            <dt>Alerts Check</dt><dd class="mono">POST /api/run/alerts</dd>
+            <dt>Monitor / Alerts</dt><dd class="mono">POST /api/run/monitor · /api/run/alerts</dd>
             <dt>Mock Preview</dt><dd class="mono">POST /api/seed-mock · /api/clear-mock</dd>
           </dl>
         </section>

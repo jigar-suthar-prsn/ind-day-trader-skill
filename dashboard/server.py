@@ -59,12 +59,42 @@ def _trial_progress(cfg, now_ist):
             "current_day": elapsed, "currency": trial.get("currency") or "INR"}
 
 
+def _tail_log(rel_path, lines=120):
+    path = os.path.join(TRADER_DIR, rel_path)
+    if not os.path.exists(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return "".join(fh.readlines()[-lines:])
+    except OSError:
+        return ""
+
+
+def _launchd_services():
+    services = {}
+    try:
+        out = subprocess.check_output(["launchctl", "list"], text=True, timeout=3)
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) == 3 and parts[2].startswith("com.inddaytrader."):
+                services[parts[2]] = {"pid": None if parts[0] == "-" else parts[0], "exit_code": parts[1]}
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return [
+        {"label": lbl, "active": lbl in services,
+         "pid": (services.get(lbl) or {}).get("pid"),
+         "exit_code": (services.get(lbl) or {}).get("exit_code")}
+        for lbl in ("com.inddaytrader.runner", "com.inddaytrader.dashboard")
+    ]
+
+
 def collect_state():
     """Aggregate all trader/ JSON artifacts and NSE clock into one API payload."""
     alerts_mod = _load_alerts_mod()
     now_utc = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0, tzinfo=None)
     now_ist = now_utc + IST_OFFSET
     cfg = _read_json("config.json")
+    runs_doc = _read_json(os.path.join("state", "runs.json")) or {}
     return {
         "generated_at_ist": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
         "market": alerts_mod.market_status(now_utc),
@@ -82,6 +112,13 @@ def collect_state():
         "paper_pnl": _read_json(os.path.join("state", "paper_pnl.json")),
         "alerts_state": _read_json(os.path.join("state", "alerts.json")),
         "news": _read_json(os.path.join("state", "news.json")),
+        "automation": {
+            "runs": runs_doc.get("runs") or [],
+            "runner_state": _read_json(os.path.join("state", "runner.json")) or {},
+            "runner_log": _tail_log(os.path.join("state", "runner.log")),
+            "dashboard_log": _tail_log(os.path.join("state", "dashboard.log")),
+            "services": _launchd_services(),
+        },
     }
 
 
