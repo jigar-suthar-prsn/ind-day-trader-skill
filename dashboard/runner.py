@@ -149,6 +149,7 @@ def run_monitor(now_ist=None, slot=None):
     status, summary = "ok", "No exits"
     try:
         res = _run("dashboard/paper.py", "monitor", check=False, log_buf=buf)
+        al = _run("trader-alerts/alerts.py", "check", check=False, log_buf=buf)
         if res.returncode != 0:
             status, summary = "error", f"monitor exited {res.returncode}"
         else:
@@ -158,6 +159,8 @@ def run_monitor(now_ist=None, slot=None):
                 summary = f"{len(exited)} exit(s)" if exited else "No exits (0 open or in range)"
             except ValueError:
                 summary = "Monitor completed"
+            if al.returncode == 0:
+                summary += " · alerts rang"
     except Exception as exc:
         status, summary = "error", str(exc)
         buf.append(f"[error] {exc}")
