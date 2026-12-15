@@ -47,6 +47,45 @@ def _append_unique(path, item, key_fn):
     _write_json(path, items)
 
 
+def sync_consolidated_watchlist(trader_dir=TRADER):
+    """Write all universe stocks + latest scan setups into trader/state/watchlist.json."""
+    uni_path = os.path.join(ROOT, "trader-scanner", "nifty50.txt")
+    entries = []
+    if os.path.exists(uni_path):
+        with open(uni_path, encoding="utf-8") as fh:
+            for ln in fh:
+                ln = ln.strip()
+                if not ln or ln.startswith("#"):
+                    continue
+                parts = ln.split("|", 1)
+                sym = parts[0].strip()
+                if sym.lower() not in ("symbol", "ticker"):
+                    entries.append((sym, parts[1].strip() if len(parts) > 1 else ""))
+    wl = _read_json(os.path.join(trader_dir, "watchlist.json"), {}) or {}
+    hits_map = {h.get("symbol"): h for h in (wl.get("hits") or []) if h.get("symbol")}
+    merged = []
+    for sym, name in entries:
+        h = hits_map.get(sym) or {}
+        merged.append({
+            "symbol": sym,
+            "name": name,
+            "setups": h.get("setups") or [],
+            "price": h.get("price"),
+            "or_high": h.get("or_high"),
+            "or_low": h.get("or_low"),
+            "at": h.get("at") or h.get("close_date"),
+        })
+    doc = {
+        "as_of": wl.get("as_of") or datetime.datetime.now(IST).strftime("%Y-%m-%d %H:%M IST"),
+        "mode": wl.get("mode") or "universe",
+        "universe": len(merged),
+        "hits_count": len(hits_map),
+        "stocks": merged,
+    }
+    _write_json(os.path.join(trader_dir, "state", "watchlist.json"), doc)
+    return doc
+
+
 def snapshot_day(trader_dir=TRADER, day=None):
     """Save today's working artifacts into trader/history/YYYY-MM-DD/."""
     day = day or datetime.datetime.now(IST).date().isoformat()
@@ -78,6 +117,7 @@ def snapshot_day(trader_dir=TRADER, day=None):
     day_runs = [r for r in (runs_doc.get("runs") or []) if str(r.get("started_at") or "").startswith(day)]
     if day_runs:
         _write_json(os.path.join(day_dir, "runs.json"), {"runs": day_runs})
+    sync_consolidated_watchlist(trader_dir)
     return day_dir
 
 

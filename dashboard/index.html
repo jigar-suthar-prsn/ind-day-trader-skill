@@ -151,7 +151,9 @@
     .search {
       background: var(--muted); color: var(--fg); border: 1px solid var(--border);
       border-radius: 8px; padding: 6px 10px; font-size: 0.82rem; font-family: inherit; min-width: 190px;
+      color-scheme: dark;
     }
+    body.light .search { color-scheme: light; }
     .toast {
       margin-bottom: 14px; padding: 10px 14px; border-radius: 8px;
       background: var(--muted); border: 1px solid var(--border); font-size: 0.83rem; display: none;
@@ -253,7 +255,7 @@
         <span class="btn-sep" aria-hidden="true"></span>
         <button class="ghost" onclick="postAction('/api/seed-mock')" title="Populate sample Nifty 50 mock data">Mock Preview</button>
         <button class="ghost" onclick="postAction('/api/clear-mock')" title="Clear generated mock state">Clear</button>
-        <select id="date-select" class="search" style="min-width:140px" aria-label="Select trading day" onchange="selectDate(this.value)"></select>
+        <input type="date" id="date-select" class="search" style="min-width:142px" min="2026-12-01" aria-label="Select trading day" onchange="selectDate(this.value)">
         <button class="ghost" onclick="toggleTheme()" id="btn-theme" title="Switch Light/Dark theme">Light UI</button>
         <button onclick="loadState()">Refresh</button>
       </div>
@@ -296,6 +298,7 @@
     let POS_LOADING = false;
     let POS_AUTO = true;
     let SELECTED_DATE = '';
+    let DESK_PICK_QUERY = '';
     let CANDLE_SYM = null;
     let CANDLES = null;
     let CANDLE_LOADING = false;
@@ -394,9 +397,8 @@
 
       const ds = document.getElementById('date-select');
       if (ds) {
-        const cur = STATE.selected_date || STATE.today || '';
-        const dates = STATE.available_dates || (cur ? [cur] : []);
-        ds.innerHTML = dates.map(d => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${d === STATE.today ? 'Today (' + esc(d) + ')' : esc(d)}</option>`).join('');
+        ds.value = STATE.selected_date || STATE.today || '';
+        if (STATE.today) ds.max = STATE.today;
       }
       document.getElementById('header-badges').innerHTML = `
         <span class="pill ${m.open ? 'green' : 'red'}"><i class="dot"></i>NSE ${m.open ? 'OPEN' : 'CLOSED'}</span>
@@ -628,6 +630,9 @@
         sub: b.at,
       }));
 
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head">
@@ -679,19 +684,23 @@
         </section>
 
         <section class="card col-5">
-          <div class="card-head"><h2 class="card-title">Scanner &amp; Nifty 50 Picks</h2><span class="mono sub">${topPicks.length} picks · ${topPicks.length + otherSyms.length} total</span></div>
+          <div class="card-head">
+            <h2 class="card-title">Scanner &amp; Nifty 50 Picks</h2>
+            <input class="search" type="search" style="min-width:145px" placeholder="Search stock..." value="${esc(DESK_PICK_QUERY)}" oninput="DESK_PICK_QUERY=this.value;renderTab()">
+          </div>
           <div style="display:flex;flex-direction:column;gap:6px;max-height:235px;overflow-y:auto;padding-right:4px">
-            ${topPicks.map(p => `
+            ${visTop.map(p => `
               <button class="pick-item ${p.symbol === activeSym ? 'active' : ''}" onclick="loadCandles('${esc(p.symbol)}')">
                 <span class="mono"><strong>${esc(p.symbol)}</strong> <span class="pill blue">${esc((p.setups || []).join(', '))}</span></span>
                 <span class="mono">${inr(p.price)}</span>
               </button>`).join('')}
-            ${otherSyms.length ? `<div style="border-top:1px dashed var(--border);margin:6px 0 2px;padding-top:6px;font-size:0.74rem;color:var(--muted-fg)" class="mono">Other Nifty 50 (${otherSyms.length})</div>` : ''}
-            ${otherSyms.map(s => `
+            ${visOther.length ? `<div style="border-top:1px dashed var(--border);margin:6px 0 2px;padding-top:6px;font-size:0.74rem;color:var(--muted-fg)" class="mono">Other Nifty 50 (${visOther.length})</div>` : ''}
+            ${visOther.map(s => `
               <button class="pick-item ${s === activeSym ? 'active' : ''}" onclick="loadCandles('${esc(s)}')">
                 <span class="mono">${esc(s)}</span>
                 <span class="sub mono">Chart</span>
               </button>`).join('')}
+            ${!visTop.length && !visOther.length ? `<div class="empty">No stock matches "${esc(DESK_PICK_QUERY)}".</div>` : ''}
           </div>
         </section>
 
@@ -807,6 +816,9 @@
           </dl>`;
       }
 
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-7"><div class="card-head"><h2 class="card-title">Scanner Watchlist</h2><span class="mono sub">${esc(wl.as_of || '')}</span></div>${wlHtml}</section>
         <section class="card col-5"><div class="card-head"><h2 class="card-title">Active Plan &amp; Exit</h2></div>${planHtml}</section>
@@ -822,6 +834,9 @@
       const closed = (STATE.paper_pnl || {}).trades || [];
       const openPnl = positions.reduce((acc, p) => acc + (p.unrealized_pnl || 0), 0);
       const hasLive = positions.some(p => p.current_price != null);
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head">
@@ -925,6 +940,9 @@
         </div>`;
       }).join('') : `<div class="empty">${seen.length ? `${seen.length} headline(s) tracked. No match for "${esc(NEWS_QUERY)}".` : 'No news checks run yet.'}</div>`;
 
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-5"><div class="card-head"><h2 class="card-title">Price &amp; Time Alerts</h2></div>
           ${rules.length ? `<div class="table-wrap"><table>
@@ -975,6 +993,9 @@
 
       const svcHtml = services.map(s => `<span class="pill ${s.active ? 'green' : 'red'}"><i class="dot"></i>${esc(s.label)} ${s.pid ? `(PID ${esc(s.pid)})` : `(exit ${esc(s.exit_code ?? 'off')})`}</span>`).join(' ');
 
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head"><h2 class="card-title">LaunchAgent Services</h2><div class="badges">${svcHtml}</div></div>
@@ -1003,13 +1024,9 @@
             </tr>`;
             }).join('')}</tbody></table></div>` : `<div class="empty">No runs match this filter yet. Runs log automatically as each LaunchAgent slot fires.</div>`}
         </section>
-        <section class="card col-6">
+        <section class="card col-12">
           <div class="card-head"><h2 class="card-title">Raw runner.log</h2></div>
           <pre class="logbox mono">${esc(auto.runner_log || 'No runner.log output yet.')}</pre>
-        </section>
-        <section class="card col-6">
-          <div class="card-head"><h2 class="card-title">Raw dashboard.log</h2></div>
-          <pre class="logbox mono">${esc(auto.dashboard_log || 'No dashboard.log output yet.')}</pre>
         </section>
       </div>`;
     }
@@ -1026,6 +1043,9 @@
       const losers = ((FEED && FEED.rows) || []).filter(r => r.pct < 0).length;
       const hitsCnt = ((FEED && FEED.rows) || []).filter(r => r.setups && r.setups.length).length;
       const uniOpts = unis.map(u => `<option value="${esc(u.name)}" ${u.name === FEED_UNIVERSE ? 'selected' : ''}>${esc(u.name)} (${esc(u.count)})</option>`).join('');
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-12">
           <div class="card-head">
@@ -1066,6 +1086,9 @@
       const tr = STATE.trial || {};
       const lr = STATE.learning || {};
       const syms = Object.entries(lr.symbols || {});
+      const qPick = DESK_PICK_QUERY.trim().toLowerCase();
+      const visTop = topPicks.filter(p => !qPick || p.symbol.toLowerCase().includes(qPick));
+      const visOther = otherSyms.filter(s => !qPick || s.toLowerCase().includes(qPick));
       return `<div class="grid">
         <section class="card col-6"><div class="card-head"><h2 class="card-title">30-Day Mock Trial Rules (INR)</h2></div>
           <dl class="kv">

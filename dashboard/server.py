@@ -176,7 +176,7 @@ def fetch_candles(symbol="RELIANCE.NS"):
     chg_pct = round(((price - prev) / prev) * 100, 2) if (price and prev) else None
     return 200, {"symbol": sym, "price": round(float(price), 2) if price else None,
                  "prev_close": round(float(prev), 2) if prev else None,
-                 "pct": chg_pct, "bars": bars[-60:]}
+                 "pct": chg_pct, "bars": bars}
 
 
 def _launchd_services():
@@ -272,7 +272,6 @@ def collect_state(selected_date=None):
             "runs": hist.get("runs") if is_hist else (runs_doc.get("runs") or []),
             "runner_state": _read_json(os.path.join("state", "runner.json")) or {},
             "runner_log": _tail_log(os.path.join("state", "runner.log")),
-            "dashboard_log": _tail_log(os.path.join("state", "dashboard.log")),
             "services": _launchd_services(),
         },
     }
