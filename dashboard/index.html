@@ -155,6 +155,13 @@
       margin: 10px 0 14px; border: 1px solid rgba(51,65,85,0.6);
     }
     .lvl-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, var(--red), var(--amber), var(--green)); width: 100%; opacity: 0.75; }
+    dialog#log-modal {
+      width: min(860px, 94vw); max-height: 85vh; border-radius: 14px;
+      border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      padding: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    dialog#log-modal::backdrop { background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px); }
+    dialog#log-modal pre.logbox { max-height: 60vh; }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }
     }
@@ -192,6 +199,20 @@
 
     <main id="tab-content"></main>
   </div>
+
+  <dialog id="log-modal" onclick="if(event.target===this)this.close()">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title" id="modal-title">Run Output</h2>
+        <div class="sub mono" id="modal-meta"></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="pill" id="modal-status"></span>
+        <button onclick="document.getElementById('log-modal').close()">Close</button>
+      </div>
+    </div>
+    <pre class="logbox mono" id="modal-body"></pre>
+  </dialog>
 
   <script>
     let STATE = null;
@@ -435,14 +456,27 @@
       const risk = (STATE.risk || {}).results || [];
       const broker = (STATE.broker || {}).orders || [];
       const closed = (STATE.paper_pnl || {}).trades || [];
+      const openPnl = positions.reduce((acc, p) => acc + (p.unrealized_pnl || 0), 0);
+      const hasLive = positions.some(p => p.current_price != null);
       return `<div class="grid">
-        <section class="card col-12"><div class="card-head"><h2 class="card-title">Open Paper Positions</h2><span class="mono sub">${positions.length} active</span></div>
+        <section class="card col-12">
+          <div class="card-head">
+            <h2 class="card-title">Open Paper Positions</h2>
+            <div class="badges">
+              <span class="mono sub">${positions.length} active</span>
+              ${hasLive ? `<span class="pill ${openPnl >= 0 ? 'green' : 'red'} mono">Unrealized: ${openPnl >= 0 ? '+' : ''}${inr(openPnl)}</span>` : ''}
+            </div>
+          </div>
           ${positions.length ? `<div class="table-wrap"><table>
-            <thead><tr><th>Symbol</th><th>Qty</th><th>Avg Entry</th><th>Opened</th></tr></thead>
+            <thead><tr><th>Symbol</th><th>Qty</th><th>Bought @</th><th>Current</th><th>Gain / Loss</th><th>Opened</th></tr></thead>
             <tbody>${positions.map(p => `<tr>
               <td class="mono"><strong>${esc(p.ticker || p.symbol)}</strong></td>
               <td class="mono">${esc(p.shares ?? p.qty)}</td>
               <td class="mono">${inr(p.avg_price ?? p.entry)}</td>
+              <td class="mono">${inr(p.current_price)}</td>
+              <td class="mono" style="color:${p.unrealized_pnl > 0 ? 'var(--green)' : p.unrealized_pnl < 0 ? 'var(--red)' : 'var(--muted-fg)'}">
+                ${p.unrealized_pnl == null ? '—' : `${p.unrealized_pnl >= 0 ? '+' : ''}${inr(p.unrealized_pnl)} <span class="pill ${p.unrealized_pct >= 0 ? 'green' : 'red'}">${p.unrealized_pct >= 0 ? '+' : ''}${p.unrealized_pct}%</span>`}
+              </td>
               <td class="mono">${esc(p.opened_at || p.date || '—')}</td>
             </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No open paper positions right now.</div>`}
         </section>
@@ -583,20 +617,25 @@
         <section class="card col-12">
           <div class="card-head">
             <h2 class="card-title">Run-by-Run History (${filtered.length})</h2>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">${filters}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              ${filters}
+              <span class="btn-sep" aria-hidden="true"></span>
+              <button class="ghost" onclick="postAction('/api/runs/clear')">Clear History</button>
+            </div>
           </div>
           ${filtered.length ? `<div class="table-wrap scroll-table"><table>
-            <thead><tr><th>Started (IST)</th><th>Job</th><th>Slot</th><th>Status</th><th>Summary &amp; Output</th></tr></thead>
-            <tbody>${filtered.map(r => `<tr>
+            <thead><tr><th>Started (IST)</th><th>Job</th><th>Slot</th><th>Status</th><th>Summary</th><th>Output</th></tr></thead>
+            <tbody>${filtered.map(r => {
+              const idx = runs.indexOf(r);
+              return `<tr>
               <td class="mono" style="white-space:nowrap">${esc(r.started_at)} <span class="sub">(${esc(r.duration_s)}s)</span></td>
               <td class="mono"><strong>${esc(r.job)}</strong></td>
               <td class="mono">${esc(r.slot)}</td>
               <td><span class="pill ${r.status === 'ok' ? 'green' : 'red'}">${esc(r.status.toUpperCase())}</span></td>
-              <td>
-                <div>${esc(r.summary)}</div>
-                ${r.output ? `<details><summary>View output</summary><pre class="logbox mono">${esc(r.output)}</pre></details>` : ''}
-              </td>
-            </tr>`).join('')}</tbody></table></div>` : `<div class="empty">No runs match this filter yet. Runs log automatically as each LaunchAgent slot fires.</div>`}
+              <td>${esc(r.summary)}</td>
+              <td>${r.output ? `<button class="chip" onclick="openRunModal(${idx})">View output</button>` : '<span class="sub">—</span>'}</td>
+            </tr>`;
+            }).join('')}</tbody></table></div>` : `<div class="empty">No runs match this filter yet. Runs log automatically as each LaunchAgent slot fires.</div>`}
         </section>
         <section class="card col-6">
           <div class="card-head"><h2 class="card-title">Raw runner.log</h2></div>
@@ -682,6 +721,18 @@
           </dl>
         </section>
       </div>`;
+    }
+
+    function openRunModal(idx) {
+      const r = ((STATE && STATE.automation && STATE.automation.runs) || [])[idx];
+      if (!r) return;
+      document.getElementById('modal-title').textContent = `${r.job.toUpperCase()} · ${r.summary}`;
+      document.getElementById('modal-meta').textContent = `${r.started_at} (${r.duration_s}s) · slot ${r.slot}`;
+      const st = document.getElementById('modal-status');
+      st.className = 'pill ' + (r.status === 'ok' ? 'green' : 'red');
+      st.textContent = r.status.toUpperCase();
+      document.getElementById('modal-body').textContent = r.output || '(no output)';
+      document.getElementById('log-modal').showModal();
     }
 
     loadState();

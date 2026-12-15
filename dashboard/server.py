@@ -162,6 +162,35 @@ def _launchd_services():
     ]
 
 
+def _enrich_positions(pf, alerts_mod):
+    if not pf or not pf.get("positions"):
+        return pf
+    out = dict(pf, positions=[])
+    syms = [str(p.get("ticker") or p.get("symbol") or "").upper() for p in pf["positions"]]
+    quotes = {}
+    if syms:
+        if "SSL_CERT_FILE" not in os.environ and os.path.exists("/etc/ssl/cert.pem"):
+            os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+        try:
+            quotes, _ = alerts_mod.get_quotes(syms, source="yahoo", pause=0.2)
+        except Exception:
+            quotes = {}
+    for p in pf["positions"]:
+        sym = str(p.get("ticker") or p.get("symbol") or "").upper()
+        lots = p.get("lots") or []
+        qty = float(p.get("shares") or p.get("qty") or sum(l.get("shares", 0) for l in lots) or 0)
+        cost = sum(float(l.get("cost") or 0) for l in lots)
+        avg = (cost / qty) if (qty > 0 and cost > 0) else p.get("avg_price")
+        opened = p.get("opened_at") or (lots[0].get("date") if lots else None)
+        cur = (quotes.get(sym) or {}).get("price")
+        upnl = round((cur - avg) * qty, 2) if (cur is not None and avg) else None
+        upct = round(((cur - avg) / avg) * 100, 2) if (cur is not None and avg) else None
+        out["positions"].append(dict(p, avg_price=round(avg, 2) if avg else None,
+                                     opened_at=opened, current_price=cur,
+                                     unrealized_pnl=upnl, unrealized_pct=upct))
+    return out
+
+
 def collect_state():
     """Aggregate all trader/ JSON artifacts and NSE clock into one API payload."""
     alerts_mod = _load_alerts_mod()
@@ -174,7 +203,7 @@ def collect_state():
         "market": alerts_mod.market_status(now_utc),
         "trial": _trial_progress(cfg, now_ist),
         "config": cfg,
-        "portfolio": _read_json("portfolio.json"),
+        "portfolio": _enrich_positions(_read_json("portfolio.json"), alerts_mod),
         "watchlist": _read_json("watchlist.json"),
         "entry": _read_json("entry.json"),
         "plan": _read_json("plan.json"),
@@ -345,6 +374,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/clear-mock":
             self._send_json(200, clear_mock_data())
+            return
+        if path == "/api/runs/clear":
+            _write_json(os.path.join("state", "runs.json"), {"runs": []})
+            self._send_json(200, collect_state())
             return
         if path.startswith("/api/run/"):
             code, res = run_skill_action(path[len("/api/run/"):])
