@@ -222,7 +222,7 @@
     let FEED = null;
     let FEED_UNIVERSE = 'nifty50.txt';
     let FEED_QUERY = '';
-    let FEED_ONLY_HITS = false;
+    let FEED_ONLY_HITS = true;
     let FEED_LOADING = false;
     let FEED_AUTO = true;
 
@@ -667,11 +667,11 @@
               <h2 class="card-title">Live Universe Feed</h2>
               <select class="search" aria-label="Select universe" onchange="loadFeed(this.value)">${uniOpts}</select>
               <button class="primary" onclick="loadFeed(FEED_UNIVERSE)" ${FEED_LOADING ? 'disabled' : ''}>${FEED_LOADING ? 'Fetching...' : 'Fetch Live Feed'}</button>
+              <button class="chip ${FEED_ONLY_HITS ? 'active' : ''}" onclick="FEED_ONLY_HITS=!FEED_ONLY_HITS;renderTab()">Setup hits only (${hitsCnt})</button>
               <button class="chip ${FEED_AUTO ? 'active' : ''}" onclick="FEED_AUTO=!FEED_AUTO;renderTab()" title="Auto-refresh every 30s">Auto 30s: ${FEED_AUTO ? 'ON' : 'OFF'}</button>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <input class="search" type="search" placeholder="Filter symbol..." value="${esc(FEED_QUERY)}" oninput="FEED_QUERY=this.value;renderTab()">
-              <button class="chip ${FEED_ONLY_HITS ? 'active' : ''}" onclick="FEED_ONLY_HITS=!FEED_ONLY_HITS;renderTab()">Setup hits only (${hitsCnt})</button>
             </div>
           </div>
           ${FEED ? `<div class="badges" style="margin-bottom:12px">
